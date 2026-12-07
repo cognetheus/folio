@@ -11,6 +11,19 @@ interface UseAutosaveArgs {
   version: number;
   updatedAt: string;
   editor: Editor | null;
+  /** False for read-only viewers: never saves, never guards unload, status stays "idle". Default true. */
+  enabled?: boolean;
+}
+
+let bypassUnloadGuard = false;
+
+/**
+ * Reloads the page without the unsaved-edits prompt. Only for explicit user choices
+ * that already confirmed discarding local edits (e.g. "Reload latest" after a conflict).
+ */
+export function reloadDiscardingLocalEdits() {
+  bypassUnloadGuard = true;
+  window.location.reload();
 }
 
 export interface AutosaveControls {
@@ -23,16 +36,28 @@ export interface AutosaveControls {
  * Wires an Autosaver to a Tiptap editor: saves ~800ms after the last edit,
  * Mod-S flushes immediately, and a beforeunload prompt guards unsaved edits.
  */
-export function useAutosave({ documentId, version, updatedAt, editor }: UseAutosaveArgs): AutosaveControls {
-  const [saver] = useState(
-    () => new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction }),
+export function useAutosave({
+  documentId,
+  version,
+  updatedAt,
+  editor,
+  enabled = true,
+}: UseAutosaveArgs): AutosaveControls {
+  // Recreated if `enabled` flips (e.g. the page re-renders with a different role).
+  const [saver, setSaver] = useState(
+    () => new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled }),
   );
+  const [saverEnabled, setSaverEnabled] = useState(enabled);
+  if (saverEnabled !== enabled) {
+    setSaverEnabled(enabled);
+    setSaver(new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled }));
+  }
   const status = useSyncExternalStore(saver.subscribe, saver.getSnapshot, saver.getSnapshot);
 
   // Listen for content edits. The "update" event only fires for doc-changing
   // transactions, so the initial content load never schedules a save.
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || !enabled) return;
     // ProseMirror builds attrs as null-prototype objects, which React's Server Action
     // serializer does not treat as plain data. A JSON round-trip yields plain objects.
     saver.attach(() => (editor.isDestroyed ? null : (JSON.parse(JSON.stringify(editor.getJSON())) as JSONContent)));
@@ -41,10 +66,11 @@ export function useAutosave({ documentId, version, updatedAt, editor }: UseAutos
     return () => {
       editor.off("update", onUpdate);
     };
-  }, [editor, saver]);
+  }, [editor, saver, enabled]);
 
   // Mod-S saves now instead of opening the browser's save dialog.
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -53,18 +79,19 @@ export function useAutosave({ documentId, version, updatedAt, editor }: UseAutos
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [saver]);
+  }, [saver, enabled]);
 
   // Warn before closing or reloading the tab with unsaved edits.
   useEffect(() => {
+    if (!enabled) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!saver.hasPendingChanges()) return;
+      if (bypassUnloadGuard || !saver.hasPendingChanges()) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [saver]);
+  }, [saver, enabled]);
 
   // Browser back/forward can restore a cached page holding an older version. If the server has moved on
   // and nothing was typed here yet, reload so the editor starts from the latest content.

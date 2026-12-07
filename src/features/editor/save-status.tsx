@@ -1,6 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import type { Editor } from "@tiptap/react";
+import type { JSONContent } from "@/features/documents/types";
+import { downloadText } from "@/features/exports/download";
+import { exportFileName, toMarkdown } from "@/features/exports/serialize";
+import { reloadDiscardingLocalEdits } from "./use-autosave";
 import { AlertCircle, Check } from "lucide-react";
 import type { SaveStatus as SaveStatusValue } from "./autosave";
 import { useHydrated } from "./use-client-env";
@@ -76,6 +81,10 @@ export function SaveStatus({ status, onRetry }: SaveStatusProps) {
         </>
       );
       break;
+    case "idle":
+      // Read-only view: no save indicator at all.
+      return null;
+    case "forbidden":
     case "conflict":
       content = (
         <>
@@ -101,26 +110,79 @@ function Dot({ className }: { className: string }) {
   return <span aria-hidden className={`size-2 shrink-0 rounded-full ${className}`} />;
 }
 
-export function ConflictBanner() {
+const BANNER_COPY = {
+  conflict: "This document was changed elsewhere. Your latest edits are not saved.",
+  forbidden: "Your access changed to view only. Your latest edits are not saved.",
+} as const;
+
+interface ConflictBannerProps {
+  kind: "conflict" | "forbidden";
+  editor: Editor | null;
+  title: string;
+}
+
+/**
+ * Recovery UI after a version conflict or a lost edit permission. Autosave has stopped and
+ * the local edits are still in the editor: copy or download them, or explicitly reload the
+ * latest version (which discards them). There is no force-overwrite.
+ */
+export function ConflictBanner({ kind, editor, title }: ConflictBannerProps) {
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+
+  function localMarkdown(): string | null {
+    if (!editor || editor.isDestroyed) return null;
+    return toMarkdown(JSON.parse(JSON.stringify(editor.getJSON())) as JSONContent);
+  }
+
+  async function copy() {
+    const markdown = localMarkdown();
+    if (markdown === null) return;
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopied("copied");
+    } catch {
+      setCopied("failed");
+    }
+  }
+
+  function download() {
+    const markdown = localMarkdown();
+    if (markdown !== null) downloadText(exportFileName(title, "md"), markdown, "text/markdown");
+  }
+
+  function reload() {
+    const ok = window.confirm(
+      "Reload the latest saved version? Your unsaved edits on this page will be discarded. Copy or download them first if you need them.",
+    );
+    if (ok) reloadDiscardingLocalEdits();
+  }
+
+  const actionClass =
+    "shrink-0 rounded-md border border-line-strong bg-surface px-3 py-1.5 font-medium text-ink hover:bg-sunk disabled:cursor-not-allowed disabled:opacity-60";
+
   return (
     <div
       role="alert"
       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-danger-soft px-4 py-2.5 text-sm text-ink sm:px-6"
     >
       <p className="min-w-0 flex-1">
-        <span className="font-medium">This document changed elsewhere.</span>{" "}
-        <span className="text-ink-muted">
-          Autosave is paused and your recent edits are still on this page. Copy anything you need, then reload to get
-          the latest version.
+        <span className="font-medium">{BANNER_COPY[kind]}</span>{" "}
+        <span className="text-ink-muted">Autosave has stopped. Keep a copy of your version before reloading.</span>
+        <span className="sr-only" aria-live="polite">
+          {copied === "copied" ? "Copied your version to the clipboard." : copied === "failed" ? "Could not copy to the clipboard." : ""}
         </span>
       </p>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="shrink-0 rounded-md border border-line-strong bg-surface px-3 py-1.5 font-medium text-ink hover:bg-sunk"
-      >
-        Reload
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => void copy()} disabled={!editor} className={actionClass}>
+          {copied === "copied" ? "Copied" : "Copy my version"}
+        </button>
+        <button type="button" onClick={download} disabled={!editor} className={actionClass}>
+          Download my version
+        </button>
+        <button type="button" onClick={reload} className={actionClass}>
+          Reload latest
+        </button>
+      </div>
     </div>
   );
 }

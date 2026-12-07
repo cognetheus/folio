@@ -5,7 +5,11 @@ export type SaveStatus =
   | { kind: "dirty" }
   | { kind: "saving" }
   | { kind: "error"; code: ErrorCode; message: string; retrying: boolean }
-  | { kind: "conflict" };
+  | { kind: "conflict" }
+  /** The server refused the save because the caller can no longer edit (e.g. downgraded to viewer). */
+  | { kind: "forbidden" }
+  /** Autosave is disabled (read-only view). Nothing is ever saved or shown. */
+  | { kind: "idle" };
 
 type SaveFn = (
   documentId: string,
@@ -21,6 +25,8 @@ export interface AutosaverOptions {
   save: SaveFn;
   debounceMs?: number;
   maxAutoRetries?: number;
+  /** When false the saver never saves and stays "idle". Defaults to true. */
+  enabled?: boolean;
 }
 
 /**
@@ -30,7 +36,9 @@ export interface AutosaverOptions {
  *   dirty and trigger another save (with the version returned by the server)
  *   once the current one completes.
  * - "unknown" failures are retried automatically with exponential backoff.
- * - A version conflict stops autosaving for good; the editor keeps local content.
+ * - A version conflict or a "forbidden" answer (access downgraded to view only)
+ *   stops autosaving for good; the editor keeps local content.
+ * - With enabled: false (read-only view) nothing is ever saved and the status stays "idle".
  *
  * Framework-agnostic so it can be driven by useSyncExternalStore.
  */
@@ -39,6 +47,7 @@ export class Autosaver {
   private readonly save: SaveFn;
   private readonly debounceMs: number;
   private readonly maxAutoRetries: number;
+  private readonly enabled: boolean;
 
   private version: number;
   private getContent: (() => JSONContent | null) | null = null;
@@ -64,7 +73,9 @@ export class Autosaver {
     this.debounceMs = options.debounceMs ?? 800;
     this.maxAutoRetries = options.maxAutoRetries ?? 3;
     this.lastSavedAt = options.updatedAt ? new Date(options.updatedAt) : null;
-    this.status = { kind: "saved", savedAt: this.lastSavedAt };
+    this.enabled = options.enabled ?? true;
+    this.stopped = !this.enabled;
+    this.status = this.enabled ? { kind: "saved", savedAt: this.lastSavedAt } : { kind: "idle" };
   }
 
   // --- external store -------------------------------------------------------
@@ -101,6 +112,7 @@ export class Autosaver {
   }
 
   hasPendingChanges(): boolean {
+    if (!this.enabled) return false;
     return this.dirty || this.inFlight;
   }
 
@@ -108,6 +120,7 @@ export class Autosaver {
 
   /** Call on every user edit. Schedules a debounced save. */
   markDirty = () => {
+    if (!this.enabled) return;
     this.dirty = true;
     if (this.stopped) return;
     if (!this.inFlight && this.status.kind !== "error" && this.status.kind !== "dirty") {
@@ -207,6 +220,12 @@ export class Autosaver {
     if (result.code === "version_conflict") {
       this.stopped = true;
       this.setStatus({ kind: "conflict" });
+      return;
+    }
+    if (result.code === "forbidden") {
+      // Access changed to view only: stop for good and keep the local content.
+      this.stopped = true;
+      this.setStatus({ kind: "forbidden" });
       return;
     }
 
