@@ -2,13 +2,44 @@
 
 import type { ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Bold, Italic, List, ListOrdered, Redo2, Underline, Undo2 } from "lucide-react";
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Baseline,
+  Bold,
+  Highlighter,
+  Italic,
+  List,
+  ListOrdered,
+  Redo2,
+  RemoveFormatting,
+  Strikethrough,
+  Underline,
+  Undo2,
+} from "lucide-react";
 import clsx from "clsx";
 import { useIsApplePlatform } from "./use-client-env";
+import { ColorPicker } from "./formatting/color-picker";
+import { LinkControl } from "./formatting/link-control";
+import {
+  FONT_FAMILIES,
+  FONT_FAMILY_VALUES,
+  FONT_SIZES,
+  FONT_SIZE_VALUES,
+  HIGHLIGHT_COLORS,
+  HIGHLIGHT_COLOR_VALUES,
+  TEXT_ALIGNS,
+  TEXT_COLORS,
+  TEXT_COLOR_VALUES,
+  type TextAlign,
+} from "./formatting/constants";
 
 type BlockType = "paragraph" | "h1" | "h2" | "h3" | "other";
 
 interface ToolbarState {
+  editable: boolean;
   canUndo: boolean;
   canRedo: boolean;
   isBold: boolean;
@@ -17,15 +48,27 @@ interface ToolbarState {
   canItalic: boolean;
   isUnderline: boolean;
   canUnderline: boolean;
+  isStrike: boolean;
+  canStrike: boolean;
   isBulletList: boolean;
   canBulletList: boolean;
   isOrderedList: boolean;
   canOrderedList: boolean;
+  isLink: boolean;
+  canLink: boolean;
   blockType: BlockType;
   canSetBlock: boolean;
+  /** Allowlisted value under the selection, "" for default or mixed. */
+  fontFamily: string;
+  fontSize: string;
+  color: string | null;
+  highlight: string | null;
+  textAlign: TextAlign;
+  canAlign: boolean;
 }
 
 const DISABLED_STATE: ToolbarState = {
+  editable: false,
   canUndo: false,
   canRedo: false,
   isBold: false,
@@ -34,13 +77,27 @@ const DISABLED_STATE: ToolbarState = {
   canItalic: false,
   isUnderline: false,
   canUnderline: false,
+  isStrike: false,
+  canStrike: false,
   isBulletList: false,
   canBulletList: false,
   isOrderedList: false,
   canOrderedList: false,
+  isLink: false,
+  canLink: false,
   blockType: "paragraph",
   canSetBlock: false,
+  fontFamily: "",
+  fontSize: "",
+  color: null,
+  highlight: null,
+  textAlign: "left",
+  canAlign: false,
 };
+
+function pick(value: unknown, allowed: readonly string[]): string | null {
+  return typeof value === "string" && allowed.includes(value) ? value : null;
+}
 
 function readState(editor: Editor | null): ToolbarState {
   if (!editor || editor.isDestroyed) return DISABLED_STATE;
@@ -51,7 +108,10 @@ function readState(editor: Editor | null): ToolbarState {
   for (const level of [1, 2, 3] as const) {
     if (editor.isActive("heading", { level })) blockType = `h${level}`;
   }
+  const textStyle = editor.getAttributes("textStyle");
+  const textAlign = TEXT_ALIGNS.find((a) => a.value !== "left" && editor.isActive({ textAlign: a.value }))?.value ?? "left";
   return {
+    editable,
     canUndo: editable && can.undo(),
     canRedo: editable && can.redo(),
     isBold: editor.isActive("bold"),
@@ -60,12 +120,22 @@ function readState(editor: Editor | null): ToolbarState {
     canItalic: editable && can.toggleItalic(),
     isUnderline: editor.isActive("underline"),
     canUnderline: editable && can.toggleUnderline(),
+    isStrike: editor.isActive("strike"),
+    canStrike: editable && can.toggleStrike(),
     isBulletList: editor.isActive("bulletList"),
     canBulletList: editable && can.toggleBulletList(),
     isOrderedList: editor.isActive("orderedList"),
     canOrderedList: editable && can.toggleOrderedList(),
+    isLink: editor.isActive("link"),
+    canLink: editable && can.setLink({ href: "https://example.com" }),
     blockType,
     canSetBlock: editable && (can.setParagraph() || can.toggleHeading({ level: 1 })),
+    fontFamily: pick(textStyle.fontFamily, FONT_FAMILY_VALUES) ?? "",
+    fontSize: pick(textStyle.fontSize, FONT_SIZE_VALUES) ?? "",
+    color: pick(textStyle.color, TEXT_COLOR_VALUES),
+    highlight: editor.isActive("highlight") ? pick(editor.getAttributes("highlight").color, HIGHLIGHT_COLOR_VALUES) : null,
+    textAlign,
+    canAlign: editable && can.setTextAlign("left"),
   };
 }
 
@@ -76,6 +146,18 @@ function shortcut(apple: boolean, keys: string[]): string {
   }
   return keys.map((key) => (key === "Mod" ? "Ctrl" : key)).join("+");
 }
+
+const ALIGN_ICONS: Record<TextAlign, ReactNode> = {
+  left: <AlignLeft aria-hidden size={17} />,
+  center: <AlignCenter aria-hidden size={17} />,
+  right: <AlignRight aria-hidden size={17} />,
+  justify: <AlignJustify aria-hidden size={17} />,
+};
+
+const ALIGN_KEYS: Record<TextAlign, string> = { left: "L", center: "E", right: "R", justify: "J" };
+
+const selectClass =
+  "h-8 shrink-0 rounded-md border border-transparent bg-transparent pl-2 pr-1 text-sm text-ink hover:bg-sunk disabled:text-ink-faint disabled:hover:bg-transparent";
 
 export function EditorToolbar({ editor }: { editor: Editor | null }) {
   const apple = useIsApplePlatform();
@@ -94,6 +176,18 @@ export function EditorToolbar({ editor }: { editor: Editor | null }) {
       else if (value === "h3") chain.setHeading({ level: 3 }).run();
     });
 
+  const onFontChange = (value: string) =>
+    run((ed) => {
+      if (value) ed.chain().focus().setFontFamily(value).run();
+      else ed.chain().focus().unsetFontFamily().run();
+    });
+
+  const onSizeChange = (value: string) =>
+    run((ed) => {
+      if (value) ed.chain().focus().setFontSize(value).run();
+      else ed.chain().focus().unsetFontSize().run();
+    });
+
   const blockTitle = [
     `Paragraph (${shortcut(apple, ["Mod", "Alt", "0"])})`,
     `Heading 1 (${shortcut(apple, ["Mod", "Alt", "1"])})`,
@@ -106,102 +200,218 @@ export function EditorToolbar({ editor }: { editor: Editor | null }) {
       role="toolbar"
       aria-label="Formatting"
       aria-orientation="horizontal"
-      className="flex items-center gap-1 overflow-x-auto px-3 py-1.5 sm:px-4 [scrollbar-width:thin]"
+      className="flex flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 sm:px-4"
     >
-      <ToolbarButton
-        label="Undo"
-        title={`Undo (${shortcut(apple, ["Mod", "Z"])})`}
-        disabled={!state.canUndo}
-        onClick={() => run((ed) => ed.chain().focus().undo().run())}
-      >
-        <Undo2 aria-hidden size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Redo"
-        title={`Redo (${shortcut(apple, ["Mod", "Shift", "Z"])})`}
-        disabled={!state.canRedo}
-        onClick={() => run((ed) => ed.chain().focus().redo().run())}
-      >
-        <Redo2 aria-hidden size={17} />
-      </ToolbarButton>
+      <Group>
+        <ToolbarButton
+          label="Undo"
+          title={`Undo (${shortcut(apple, ["Mod", "Z"])})`}
+          disabled={!state.canUndo}
+          onClick={() => run((ed) => ed.chain().focus().undo().run())}
+        >
+          <Undo2 aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Redo"
+          title={`Redo (${shortcut(apple, ["Mod", "Shift", "Z"])})`}
+          disabled={!state.canRedo}
+          onClick={() => run((ed) => ed.chain().focus().redo().run())}
+        >
+          <Redo2 aria-hidden size={17} />
+        </ToolbarButton>
+      </Group>
 
       <Divider />
 
-      <select
-        aria-label="Text style"
-        title={blockTitle}
-        value={state.blockType}
-        disabled={!state.canSetBlock}
-        onChange={(event) => onBlockChange(event.target.value)}
-        className="h-8 shrink-0 rounded-md border border-transparent bg-transparent pl-2 pr-1 text-sm text-ink hover:bg-sunk disabled:text-ink-faint disabled:hover:bg-transparent"
-      >
-        <option value="paragraph">Paragraph</option>
-        <option value="h1">Heading 1</option>
-        <option value="h2">Heading 2</option>
-        <option value="h3">Heading 3</option>
-        {state.blockType === "other" && (
-          <option value="other" disabled>
-            Other
-          </option>
-        )}
-      </select>
+      <Group>
+        <select
+          aria-label="Text style"
+          title={blockTitle}
+          value={state.blockType}
+          disabled={!state.canSetBlock}
+          onChange={(event) => onBlockChange(event.target.value)}
+          className={selectClass}
+        >
+          <option value="paragraph">Paragraph</option>
+          <option value="h1">Heading 1</option>
+          <option value="h2">Heading 2</option>
+          <option value="h3">Heading 3</option>
+          {state.blockType === "other" && (
+            <option value="other" disabled>
+              Other
+            </option>
+          )}
+        </select>
+        <select
+          aria-label="Font"
+          title="Font"
+          value={state.fontFamily}
+          disabled={!state.editable}
+          onChange={(event) => onFontChange(event.target.value)}
+          className={clsx(selectClass, "w-[8.5rem]")}
+          style={state.fontFamily ? { fontFamily: state.fontFamily } : undefined}
+        >
+          <option value="">Default font</option>
+          {FONT_FAMILIES.map((font) => (
+            <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+              {font.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Font size"
+          title="Font size"
+          value={state.fontSize}
+          disabled={!state.editable}
+          onChange={(event) => onSizeChange(event.target.value)}
+          className={clsx(selectClass, "w-[4.75rem] tabular-nums")}
+        >
+          <option value="">Size</option>
+          {FONT_SIZES.map((size) => (
+            <option key={size} value={`${size}px`}>
+              {size}
+            </option>
+          ))}
+        </select>
+      </Group>
 
       <Divider />
 
-      <ToolbarButton
-        label="Bold"
-        title={`Bold (${shortcut(apple, ["Mod", "B"])})`}
-        pressed={state.isBold}
-        disabled={!state.canBold}
-        onClick={() => run((ed) => ed.chain().focus().toggleBold().run())}
-      >
-        <Bold aria-hidden size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Italic"
-        title={`Italic (${shortcut(apple, ["Mod", "I"])})`}
-        pressed={state.isItalic}
-        disabled={!state.canItalic}
-        onClick={() => run((ed) => ed.chain().focus().toggleItalic().run())}
-      >
-        <Italic aria-hidden size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Underline"
-        title={`Underline (${shortcut(apple, ["Mod", "U"])})`}
-        pressed={state.isUnderline}
-        disabled={!state.canUnderline}
-        onClick={() => run((ed) => ed.chain().focus().toggleUnderline().run())}
-      >
-        <Underline aria-hidden size={17} />
-      </ToolbarButton>
+      <Group>
+        <ToolbarButton
+          label="Bold"
+          title={`Bold (${shortcut(apple, ["Mod", "B"])})`}
+          pressed={state.isBold}
+          disabled={!state.canBold}
+          onClick={() => run((ed) => ed.chain().focus().toggleBold().run())}
+        >
+          <Bold aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Italic"
+          title={`Italic (${shortcut(apple, ["Mod", "I"])})`}
+          pressed={state.isItalic}
+          disabled={!state.canItalic}
+          onClick={() => run((ed) => ed.chain().focus().toggleItalic().run())}
+        >
+          <Italic aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Underline"
+          title={`Underline (${shortcut(apple, ["Mod", "U"])})`}
+          pressed={state.isUnderline}
+          disabled={!state.canUnderline}
+          onClick={() => run((ed) => ed.chain().focus().toggleUnderline().run())}
+        >
+          <Underline aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Strikethrough"
+          title={`Strikethrough (${shortcut(apple, ["Mod", "Shift", "S"])})`}
+          pressed={state.isStrike}
+          disabled={!state.canStrike}
+          onClick={() => run((ed) => ed.chain().focus().toggleStrike().run())}
+        >
+          <Strikethrough aria-hidden size={17} />
+        </ToolbarButton>
+        <ColorPicker
+          label="Text color"
+          title="Text color"
+          kind="text"
+          icon={<Baseline aria-hidden size={15} />}
+          value={state.color}
+          colors={TEXT_COLORS}
+          clearLabel="Default"
+          disabled={!state.editable}
+          onSelect={(color) =>
+            run((ed) => {
+              if (color) ed.chain().focus().setColor(color).run();
+              else ed.chain().focus().unsetColor().run();
+            })
+          }
+        />
+        <ColorPicker
+          label="Highlight color"
+          title="Highlight color"
+          kind="highlight"
+          icon={<Highlighter aria-hidden size={15} />}
+          value={state.highlight}
+          colors={HIGHLIGHT_COLORS}
+          clearLabel="None"
+          disabled={!state.editable}
+          onSelect={(color) =>
+            run((ed) => {
+              if (color) ed.chain().focus().setHighlight({ color }).run();
+              else ed.chain().focus().unsetHighlight().run();
+            })
+          }
+        />
+        <LinkControl
+          editor={editor}
+          title={`Link (${shortcut(apple, ["Mod", "K"])})`}
+          isActive={state.isLink}
+          disabled={!state.canLink}
+        />
+      </Group>
 
       <Divider />
 
-      <ToolbarButton
-        label="Bulleted list"
-        title={`Bulleted list (${shortcut(apple, ["Mod", "Shift", "8"])})`}
-        pressed={state.isBulletList}
-        disabled={!state.canBulletList}
-        onClick={() => run((ed) => ed.chain().focus().toggleBulletList().run())}
-      >
-        <List aria-hidden size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Numbered list"
-        title={`Numbered list (${shortcut(apple, ["Mod", "Shift", "7"])})`}
-        pressed={state.isOrderedList}
-        disabled={!state.canOrderedList}
-        onClick={() => run((ed) => ed.chain().focus().toggleOrderedList().run())}
-      >
-        <ListOrdered aria-hidden size={17} />
-      </ToolbarButton>
+      <Group>
+        {TEXT_ALIGNS.map((align) => (
+          <ToolbarButton
+            key={align.value}
+            label={align.label}
+            title={`${align.label} (${shortcut(apple, ["Mod", "Shift", ALIGN_KEYS[align.value]])})`}
+            pressed={state.canAlign && state.textAlign === align.value}
+            disabled={!state.canAlign}
+            onClick={() => run((ed) => ed.chain().focus().setTextAlign(align.value).run())}
+          >
+            {ALIGN_ICONS[align.value]}
+          </ToolbarButton>
+        ))}
+      </Group>
+
+      <Divider />
+
+      <Group>
+        <ToolbarButton
+          label="Bulleted list"
+          title={`Bulleted list (${shortcut(apple, ["Mod", "Shift", "8"])})`}
+          pressed={state.isBulletList}
+          disabled={!state.canBulletList}
+          onClick={() => run((ed) => ed.chain().focus().toggleBulletList().run())}
+        >
+          <List aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Numbered list"
+          title={`Numbered list (${shortcut(apple, ["Mod", "Shift", "7"])})`}
+          pressed={state.isOrderedList}
+          disabled={!state.canOrderedList}
+          onClick={() => run((ed) => ed.chain().focus().toggleOrderedList().run())}
+        >
+          <ListOrdered aria-hidden size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Clear formatting"
+          title="Clear formatting"
+          disabled={!state.editable}
+          onClick={() => run((ed) => ed.chain().focus().unsetAllMarks().clearNodes().unsetTextAlign().run())}
+        >
+          <RemoveFormatting aria-hidden size={17} />
+        </ToolbarButton>
+      </Group>
     </div>
   );
 }
 
+/** Keeps related controls together when the toolbar wraps. */
+function Group({ children }: { children: ReactNode }) {
+  return <div className="flex shrink-0 items-center gap-1">{children}</div>;
+}
+
 function Divider() {
-  return <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />;
+  return <span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-line sm:block" />;
 }
 
 interface ToolbarButtonProps {

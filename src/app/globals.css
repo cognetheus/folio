@@ -88,3 +88,8 @@ body {
   pointer-events: none;
   color: var(--color-ink-faint);
 }
+
+/* Links and highlights inside documents */
+.folio-prose a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; }
+.folio-prose mark { border-radius: 2px; padding: 0 1px; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.folio-prose mark:not([data-color]) { background-color: #fef08a; }
