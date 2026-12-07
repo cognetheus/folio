@@ -102,5 +102,5 @@ export async function deleteOwnedDocuments(user: DemoUser, titles: string[]) {
   for (const doc of data ?? []) {
     await client.rpc("delete_document", { p_document_id: doc.id });
   }
-  await client.auth.signOut();
+  await client.auth.signOut({ scope: "local" });
 }

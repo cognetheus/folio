@@ -115,7 +115,7 @@ test("reviewer journey: create, format, persist, share, collaborate, deny outsid
   // --- Charlie has no access, even with the direct URL --------------------
   await signIn(page, "Charlie");
   await page.goto(docUrl);
-  await expect(page.getByText(/Document unavailable|not found|don.t have access/i).first()).toBeVisible();
+  await expect(page.locator("main").getByText(/Document unavailable|not found|don.t have access/i).first()).toBeVisible();
   await expect(editorContent(page)).toHaveCount(0);
   await expect(page.getByText(bobLine)).toHaveCount(0);
   await signOut(page);

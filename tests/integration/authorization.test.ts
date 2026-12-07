@@ -133,7 +133,7 @@ describe.skipIf(!configured)("document authorization (hosted Supabase, publishab
     // Deletion cascades shares; confirm nothing is left behind.
     const { data } = await alice.from("documents").select("id").eq("id", docId);
     expect(data).toEqual([]);
-    await Promise.all([alice.auth.signOut(), bob.auth.signOut(), charlie.auth.signOut()]);
+    await Promise.all([alice, bob, charlie].map((c) => c.auth.signOut({ scope: "local" })));
   });
 
   // -------------------------------------------------------------------------
