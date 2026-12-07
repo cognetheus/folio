@@ -1,18 +1,21 @@
 import type { JSONContent } from "@/features/documents/types";
+import { isSafeHref } from "@/features/editor/formatting/validation";
 
 /**
  * A small, predictable Markdown subset parser that produces Tiptap JSON.
  *
  * Supported: ATX headings (# to ###, deeper clamp to level 3), paragraphs (single
- * newlines become hard breaks), **bold** / __bold__, *italic* / _italic_, `code`,
+ * newlines become hard breaks), **bold** / __bold__, *italic* / _italic_, ~~strike~~, `code`,
+ * [text](url) links (only http, https and mailto; anything else stays literal text),
  * bullet (-, *, +) and numbered lists (start number kept, one nesting level),
  * blockquotes, fenced code blocks and horizontal rules.
  *
- * Never interprets HTML: raw HTML, links and images stay literal text. Output only
+ * Never interprets HTML: raw HTML, images, unsafe links and pipe tables stay literal text. Output only
  * uses node and mark types the editor schema allows.
  */
 
-type Mark = "bold" | "italic" | "code";
+/** Mark names; a link is encoded as "link:<href>" so marks stay plain strings. */
+type Mark = "bold" | "italic" | "code" | "strike" | `link:${string}`;
 
 const MAX_QUOTE_DEPTH = 3;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
@@ -248,6 +251,7 @@ export function parseInline(text: string, marks: Mark[] = []): JSONContent[] {
   // same delimiter cannot succeed either. Remembering that keeps parsing linear-ish on
   // adversarial input such as thousands of unmatched "*".
   const failedFrom = new Map<string, number>();
+  const linkCache: LinkCache = { close: -1, paren: -1 };
   let buffer = "";
   const flush = () => {
     if (buffer) push(out, buffer, marks);
@@ -272,6 +276,34 @@ export function parseInline(text: string, marks: Mark[] = []): JSONContent[] {
         i = end + 1;
         continue;
       }
+    }
+
+    if (char === "[" && text[i - 1] !== "!" && !marks.some((mark) => mark.startsWith("link:"))) {
+      const link = findLink(text, i, linkCache);
+      if (link) {
+        flush();
+        for (const node of parseInline(link.label, [...marks, `link:${link.href}`])) out.push(node);
+        i = link.end;
+        continue;
+      }
+    }
+
+    if (char === "~" && text[i + 1] === "~" && !marks.includes("strike")) {
+      const after = text[i + 2];
+      const known = failedFrom.get("~~");
+      if (after !== undefined && !/\s/.test(after) && (known === undefined || i + 2 < known)) {
+        const close = findClose(text, "~~", i + 2);
+        if (close === -1) failedFrom.set("~~", Math.min(known ?? i + 2, i + 2));
+        else {
+          flush();
+          for (const node of parseInline(text.slice(i + 2, close), [...marks, "strike"])) out.push(node);
+          i = close + 2;
+          continue;
+        }
+      }
+      buffer += "~~";
+      i += 2;
+      continue;
     }
 
     if (char === "*" || char === "_") {
@@ -308,9 +340,29 @@ export function parseInline(text: string, marks: Mark[] = []): JSONContent[] {
   return mergeText(out);
 }
 
+/** Last "]" / ")" positions found; reused so many "[" on one line stay linear (-1: not searched, Infinity: none). */
+type LinkCache = { close: number; paren: number };
+
+/** Matches "[label](href)" at `start`; returns null unless the href is a safe absolute URL. */
+function findLink(text: string, start: number, cache: LinkCache): { label: string; href: string; end: number } | null {
+  if (cache.close <= start) cache.close = text.indexOf("]", start + 1) === -1 ? Infinity : text.indexOf("]", start + 1);
+  const close = cache.close;
+  if (close === Infinity || close <= start + 1 || text[close + 1] !== "(") return null;
+  if (text.lastIndexOf("[", close - 1) !== start) return null; // no nested brackets
+  if (cache.paren < close + 2) cache.paren = text.indexOf(")", close + 2) === -1 ? Infinity : text.indexOf(")", close + 2);
+  const end = cache.paren;
+  if (end === Infinity) return null;
+  const href = text.slice(close + 2, end).trim();
+  return isSafeHref(href) ? { label: text.slice(start + 1, close), href, end: end + 1 } : null;
+}
+
+function toMark(mark: Mark): { type: string; attrs?: { href: string } } {
+  return mark.startsWith("link:") ? { type: "link", attrs: { href: mark.slice(5) } } : { type: mark };
+}
+
 function push(out: JSONContent[], text: string, marks: Mark[]) {
   if (!text) return;
-  out.push(marks.length > 0 ? { type: "text", text, marks: marks.map((type) => ({ type })) } : { type: "text", text });
+  out.push(marks.length > 0 ? { type: "text", text, marks: marks.map(toMark) } : { type: "text", text });
 }
 
 function sameMarks(a: JSONContent, b: JSONContent): boolean {

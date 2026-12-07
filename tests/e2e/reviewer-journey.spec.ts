@@ -148,7 +148,7 @@ test.describe("import .txt", () => {
     await signIn(page, "Alice");
     const before = page.url();
     await page.locator('input[type="file"]').first().setInputFiles(file);
-    await expect(page.getByText("Only .txt, .md and .markdown files are supported.")).toBeVisible();
+    await expect(page.getByText("Only .txt, .md, .markdown and .docx files are supported.")).toBeVisible();
     expect(page.url()).toBe(before);
   });
 

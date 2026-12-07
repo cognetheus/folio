@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition } from "
 import { useRouter } from "next/navigation";
 import { FileUp } from "lucide-react";
 import { importTextFileAction } from "@/features/imports/actions";
-import { IMPORT_ACCEPT, parseImportFile } from "@/features/imports/parse-import";
+import { DOCX, IMPORT_ACCEPT, parseImportFile, precheckDocxFile } from "@/features/imports/parse-import";
 import { buttonClass } from "@/components/button-styles";
 import { FormMessage } from "@/components/form-message";
 import { Spinner } from "@/components/spinner";
@@ -12,7 +12,9 @@ import { useToast } from "@/components/toast";
 import { useHydrated } from "@/features/editor/use-client-env";
 
 /**
- * Imports a .txt or Markdown file as a new document. Validates on the client for instant
+ * Imports a .txt, Markdown or Word (.docx) file as a new document. Text formats are fully
+ * parsed in the browser for instant feedback; Word files only get an extension/size pre-check
+ * here and are converted on the server. Validates on the client for instant
  * feedback; the server validates again before creating the document.
  *
  * The control stays disabled ("Loading…") until the page is hydrated, so a file cannot be
@@ -33,17 +35,26 @@ export function ImportButton({ className }: { className?: string }) {
     (file: File) => {
       setError(null);
       startTransition(async () => {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const parsed = parseImportFile(file.name, bytes);
-        if (!parsed.ok) {
-          setError(parsed.error);
-          return;
+        if (DOCX.test(file.name.trim())) {
+          const precheck = precheckDocxFile(file.name, file.size);
+          if (!precheck.ok) {
+            setError(precheck.error);
+            return;
+          }
+        } else {
+          const parsed = parseImportFile(file.name, new Uint8Array(await file.arrayBuffer()));
+          if (!parsed.ok) {
+            setError(parsed.error);
+            return;
+          }
         }
         const formData = new FormData();
         formData.set("file", file);
         const result = await importTextFileAction(formData);
         if (result.ok) {
-          toast(`Imported ${parsed.title}`, { variant: "success" });
+          const { title, warnings } = result.data;
+          const message = `Imported ${title ?? file.name}`;
+          toast(warnings?.length ? `${message} — ${warnings.join("; ")}` : message, { variant: "success" });
           router.push(`/documents/${result.data.id}`);
         } else {
           setError(result.error);
@@ -93,13 +104,14 @@ export function ImportButton({ className }: { className?: string }) {
         aria-disabled={!ready}
         aria-busy={!hydrated || pending}
         aria-describedby={error ? `${helpId} ${errorId}` : helpId}
+        title="TXT, Markdown or Word (.docx)"
         className={buttonClass("secondary", "md", "w-full")}
       >
         {!hydrated || pending ? <Spinner /> : <FileUp aria-hidden className="size-4" />}
         {!hydrated ? "Loading…" : pending ? "Importing…" : "Import file"}
       </button>
       <p id={helpId} className="mt-1.5 text-xs text-ink-faint">
-        Text (.txt) or Markdown (.md), up to 512 KB
+        TXT, Markdown or Word (.docx) — up to 512 KB for text, 4 MB for Word
       </p>
       {error && (
         <FormMessage tone="error" id={errorId} className="mt-1.5">

@@ -5,23 +5,31 @@ import { createClient } from "@/lib/supabase/server";
 import { mapDbError } from "@/features/documents/errors";
 import { normalizeContent } from "@/features/documents/content-schema";
 import type { ActionResult } from "@/features/documents/types";
-import { parseImportFile } from "./parse-import";
+import { parseDocxImport } from "./docx-import";
+import { DOCX, DOCX_IMPORT_MAX_BYTES, DOCX_TOO_LARGE, parseImportFile } from "./parse-import";
 import { IMPORT_MAX_BYTES } from "./text-import";
 
+export type ImportActionData = { id: string; title?: string; warnings?: string[] };
+
 /**
- * Imports a UTF-8 .txt, .md or .markdown file as a new document owned by the current user.
- * The file is validated again on the server; the original bytes are not stored.
+ * Imports a UTF-8 .txt, .md or .markdown file, or a Word .docx file, as a new document owned
+ * by the current user. The file is validated again on the server; the original bytes are not
+ * stored. Nothing is created when validation or conversion fails.
  */
-export async function importTextFileAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
+export async function importTextFileAction(formData: FormData): Promise<ActionResult<ImportActionData>> {
   const file = formData.get("file");
   if (!(file instanceof File)) {
-    return { ok: false, code: "invalid_file", error: "Choose a .txt or .md file to import." };
+    return { ok: false, code: "invalid_file", error: "Choose a .txt, .md or .docx file to import." };
   }
-  if (file.size > IMPORT_MAX_BYTES) {
+  const isDocx = DOCX.test(file.name.trim());
+  if (isDocx && file.size > DOCX_IMPORT_MAX_BYTES) {
+    return { ok: false, code: "invalid_file", error: DOCX_TOO_LARGE };
+  }
+  if (!isDocx && file.size > IMPORT_MAX_BYTES) {
     return { ok: false, code: "invalid_file", error: "The file is larger than the 512 KB import limit." };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const parsed = parseImportFile(file.name, bytes);
+  const parsed = isDocx ? await parseDocxImport(file.name, bytes) : parseImportFile(file.name, bytes);
   if (!parsed.ok) return { ok: false, code: "invalid_file", error: parsed.error };
   // Defense in depth: the converted document must be valid for the editor schema. The minimal
   // parser output is stored (not the schema-normalized copy) so optional attributes stay unset.
@@ -36,5 +44,9 @@ export async function importTextFileAction(formData: FormData): Promise<ActionRe
   });
   if (error || !data) return { ok: false, ...mapDbError(error) };
   revalidatePath("/");
-  return { ok: true, data: { id: (data as { id: string }).id } };
+  const warnings: string[] = "warnings" in parsed ? (parsed.warnings as string[]) : [];
+  return {
+    ok: true,
+    data: { id: (data as { id: string }).id, title: parsed.title, ...(warnings.length > 0 ? { warnings } : {}) },
+  };
 }

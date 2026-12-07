@@ -95,6 +95,45 @@ describe("markdownToDoc", () => {
     expect(markdownToDoc("[x](javascript:alert(1))").content).toEqual([p(t("[x](javascript:alert(1))"))]);
   });
 
+  it("converts ~~strikethrough~~", () => {
+    expect(markdownToDoc("a ~~gone~~ b").content).toEqual([p(t("a "), t("gone", ["strike"]), t(" b"))]);
+    expect(markdownToDoc("~~open and ~ single").content).toEqual([p(t("~~open and ~ single"))]);
+  });
+
+  it("converts safe [text](url) links with nested marks", () => {
+    const link = (href: string) => ({ type: "link", attrs: { href } });
+    expect(markdownToDoc("see [the **site**](https://example.com/a?b=1) now").content).toEqual([
+      p(
+        t("see "),
+        { type: "text", text: "the ", marks: [link("https://example.com/a?b=1")] },
+        { type: "text", text: "site", marks: [link("https://example.com/a?b=1"), { type: "bold" }] },
+        t(" now"),
+      ),
+    ]);
+    expect(markdownToDoc("[mail](mailto:a@example.com)").content).toEqual([
+      p({ type: "text", text: "mail", marks: [link("mailto:a@example.com")] }),
+    ]);
+  });
+
+  it.each(["[x](javascript:alert(1))", "[x](data:text/html,hi)", "[x](/relative)", "[x](ftp://example.com)", "![img](https://example.com/a.png)"])(
+    "keeps unsafe or unsupported link %s literal",
+    (md) => {
+      expect(JSON.stringify(markdownToDoc(md))).not.toContain('"link"');
+      expect(markdownToDoc(md).content).toEqual([p(t(md))]);
+    },
+  );
+
+  it("keeps pipe tables as literal text lines", () => {
+    const md = "| a | b |\n|---|---|\n| 1 | 2 |";
+    expect(markdownToDoc(md).content).toEqual([
+      p(t("| a | b |"), { type: "hardBreak" }, t("|---|---|"), { type: "hardBreak" }, t("| 1 | 2 |")),
+    ]);
+  });
+
+  it("produces schema-valid content with links and strike", () => {
+    expect(normalizeContent(markdownToDoc("~~s~~ [l](https://example.com) **[b](http://x.org)**")).ok).toBe(true);
+  });
+
   it("produces content accepted by the server schema", () => {
     const md = "# T\n\nHello **b** *i* `c`\nnext\n\n- a\n  - b\n\n2. n\n\n> q\n\n```\ncode\n```\n\n***\n";
     expect(normalizeContent(markdownToDoc(md)).ok).toBe(true);
@@ -122,7 +161,7 @@ describe("parseImportFile", () => {
   it.each(["report.docx", "page.html", "md", "notes.md.exe"])("rejects %s", (name) => {
     expect(parseImportFile(name, enc("hello"))).toEqual({
       ok: false,
-      error: "Only .txt, .md and .markdown files are supported.",
+      error: "Only .txt, .md, .markdown and .docx files are supported.",
     });
   });
 
@@ -163,5 +202,13 @@ describe("markdownToDoc performance and limits", () => {
       ok: false,
       error: "The file has too many lines to import. Split it into smaller files.",
     });
+  });
+});
+
+describe("markdown links on adversarial input", () => {
+  it("stays fast with many unmatched brackets on one line", () => {
+    const started = performance.now();
+    markdownToDoc("[".repeat(200_000) + "](" + "x".repeat(10) + "]".repeat(1000));
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

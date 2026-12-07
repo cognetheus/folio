@@ -8,8 +8,9 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   experimental: {
     serverActions: {
-      // Document saves travel through Server Actions; content is capped at 2 MB in the database.
-      bodySizeLimit: "3mb",
+      // Document saves and imports travel through Server Actions; content is capped at 2 MB in the
+      // database and Word imports at 4 MB (Netlify rejects request bodies over 6 MB).
+      bodySizeLimit: "5mb",
     },
   },
   turbopack: {

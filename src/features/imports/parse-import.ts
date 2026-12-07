@@ -8,11 +8,27 @@ import {
   titleFromFileName,
 } from "./text-import";
 
-/** File picker accept list: plain text and Markdown. */
-export const IMPORT_ACCEPT = ".txt,.md,.markdown,text/plain,text/markdown";
-export const UNSUPPORTED_FILE = "Only .txt, .md and .markdown files are supported.";
+/** File picker accept list: plain text, Markdown and Word (.docx). */
+export const IMPORT_ACCEPT =
+  ".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const UNSUPPORTED_FILE = "Only .txt, .md, .markdown and .docx files are supported.";
+/** Word files are converted on the server only; mirrors DOCX_LIMITS.maxBytes in docx-import.ts. */
+export const DOCX_IMPORT_MAX_BYTES = 4 * 1024 * 1024;
+export const DOCX_TOO_LARGE = "The Word file is larger than the 4 MB import limit.";
 
 const MARKDOWN = /\.(md|markdown)$/i;
+export const DOCX = /\.docx$/i;
+
+/**
+ * Client-side pre-check for Word files: only the extension and size can be checked in the
+ * browser; the archive is validated and converted by the server action.
+ */
+export function precheckDocxFile(fileName: string, size: number): { ok: true } | { ok: false; error: string } {
+  if (!DOCX.test(fileName.trim())) return { ok: false, error: UNSUPPORTED_FILE };
+  if (size === 0) return { ok: false, error: "The file is empty." };
+  if (size > DOCX_IMPORT_MAX_BYTES) return { ok: false, error: DOCX_TOO_LARGE };
+  return { ok: true };
+}
 
 export type ImportResult = { ok: true; title: string; content: JSONContent } | { ok: false; error: string };
 
