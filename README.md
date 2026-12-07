@@ -56,7 +56,7 @@
 16. [Deployment](#deployment)
 17. [Product decisions and tradeoffs](#product-decisions-and-tradeoffs)
 18. [AI-native engineering workflow](#ai-native-engineering-workflow)
-19. [Known limitations](#known-limitations)
+19. [Known limitations](#known-limitations) and [Performance](#performance)
 20. [What I would build next](#what-i-would-build-next)
 21. [Submission deliverables](#submission-deliverables)
 22. [Author](#author)
@@ -469,21 +469,42 @@ Full log with evidence: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 
 ## Known limitations
 
+Resolved in the second pass (previously listed here): a single collaborator role, `.txt`-only import with no export, disabled links, seeds matched by title, nested content validated only in the app layer, and file selection before hydration being ignored.
+
 | Limitation | Type | Why |
 | --- | --- | --- |
 | No real-time co-editing, presence, comments or history | Intentional exclusion | Asynchronous scope; see tradeoffs |
-| Concurrent edits are rejected, not merged; you reload to continue | Intentional | Correct and simple; merging needs CRDTs or OT |
-| One collaborator role (view and edit); no ownership transfer | Intentional | Timebox |
-| Import supports `.txt` only; no export | Intentional | Required format first |
-| Links are disabled in the editor | Intentional | No link UI yet; this also keeps link attributes out of stored content |
+| Concurrent edits are rejected, not merged; your text is kept for copy or download, then you reload | Intentional | Correct and simple; merging needs CRDTs or OT |
+| No ownership transfer | Intentional | Timebox |
+| No image insertion | Deferred | It needs Supabase Storage in both the hosted and Docker stacks, with storage policies that follow document roles. It didn't fit the timebox safely. |
+| Export is Markdown and plain text only; underline, fonts, colours and highlights become plain text | Intentional | No DOCX export in this timebox |
 | Demo accounts are shared by all reviewers | Infrastructure | Public demo, no sign-up |
-| Sharing reveals whether an email belongs to a Folio user | Known minor issue | Acceptable with public demo accounts; production would use a uniform response and rate limiting |
+| Sharing reveals whether an email belongs to a Folio user | Accepted | Only a signed-in document owner can probe it, and sign-up is closed. A uniform "shared" response would make the dialog report shares that never happened. |
 | The workspace lists the 200 most recently updated documents | Known | No pagination yet; far above demo usage |
-| Re-running provisioning matches seed documents by title | Known minor issue | If Alice renames a seed document, a re-run seeds it again |
-| Nested content is validated in the app layer; the database checks only the top-level shape and size | Known | Content written directly through the API is refused by the editor rather than rendered |
-| Choosing a file in the first moment after the page loads, before scripts finish loading, can be ignored | Minor | Seen only in automated tests that act immediately; reselect the file |
+| Navigation still takes about 0.8–1.3 s on production | Infrastructure | Netlify functions run in us-east-2 and the Supabase project in ap-southeast-2. A function with no database call (`/api/health`) already takes about 1 s. See [Performance](#performance). |
+| A signed-out access token stays valid until it expires (up to one hour) | Accepted | Sessions are verified locally with `getClaims()`. Sign-out clears the cookie, so the token isn't sent again. |
 | Walkthrough video is not yet uploaded to a public host | Pending | Upload is a human action; the MP4 is in the submission package |
 | Docker not run on an amd64 host | Unverified | Images are multi-arch; only arm64 was tested |
+
+## Performance
+
+Measured with `node scripts/measure-navigation.mjs https://folio.cognetheus.dev 4`: Chromium, signed in as Alice, from a click until the destination is usable. Warm figures are medians of three runs after the first.
+
+| Navigation | Before (release v1) | After (second pass) |
+| --- | --- | --- |
+| Workspace → document | 2331 ms | 1331 ms |
+| Document → workspace | 1815 ms | 819 ms |
+| Workspace view switch | 1766 ms | 1092 ms |
+| Sign in → workspace (first load) | 7795 ms | 6065 ms |
+
+Changes, all measured first:
+- Sessions are verified locally with `getClaims()` (ES256 keys), so the proxy and each page no longer call the Auth server across the Pacific.
+- The viewer comes from the verified token, which removes a per-request profile query.
+- List queries never load document content.
+- Links show pending feedback immediately (`useLinkStatus`).
+- Actions in progress disable their buttons, and "New document" ignores repeated clicks.
+
+Not changed: Netlify function region and cold starts. That is the remaining floor.
 
 ## What I would build next
 
