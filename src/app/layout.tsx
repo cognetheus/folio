@@ -14,7 +14,7 @@ const literata = Literata({
   display: "swap",
 });
 
-const siteUrl = process.env.SITE_URL ?? "https://folio-ajia.netlify.app";
+const siteUrl = process.env.SITE_URL ?? "https://folio.cognetheus.dev";
 const description = "Create, edit, import and share documents. Developed by Cognetheus.";
 
 export const metadata: Metadata = {
@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   manifest: "/site.webmanifest",
   openGraph: {
     type: "website",
+    url: "/",
     siteName: "Folio",
     title: "Folio — Shared documents",
     description,

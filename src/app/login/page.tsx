@@ -8,7 +8,7 @@ import { DemoAccountSignIn } from "@/features/auth/components/demo-account-sign-
 import { DEMO_USERS } from "@/features/auth/demo-users";
 import { getViewer } from "@/features/documents/queries";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", alternates: { canonical: "/login" } };
 
 export default async function LoginPage() {
   if (await getViewer()) redirect("/");

@@ -2,6 +2,13 @@
 project_id = "folio"
 
 [auth]
+# Canonical production origin. Folio uses password sign-in only (no email links),
+# but redirect URLs are kept accurate for future flows.
+site_url = "https://folio.cognetheus.dev"
+additional_redirect_urls = [
+  "https://folio.cognetheus.dev",
+  "https://folio-cognetheus.netlify.app",
+  "http://localhost:3000",
+]
 # Folio uses pre-provisioned demo accounts; public self-registration is closed.
 enable_signup = false
-
