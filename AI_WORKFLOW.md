@@ -17,6 +17,7 @@ This is a factual record of how AI tools were used to build Folio, and of what w
 | Skill or tool | How it was used |
 | --- | --- |
 | `frontend-design` skill | Invoked by the lead (03:47) to set the design direction and tokens, and by the UI agent before building the login, workspace and share dialog. |
+| `code-review` skill (high effort) | Run by the lead at 04:31 over `src`, `supabase`, `scripts` and `docker` before release. Ten findings; dispositions below. |
 | `superpowers:test-driven-development` skill | Invoked by the test agent. The tests characterize code that already existed, so they passed on first run. The agent reported that honestly instead of claiming red-green. |
 | Playwright MCP plugin | The lead's interactive browser checks: sign-in, editor, persistence, share dialog on Docker. |
 | `@playwright/test` | The automated browser journey against local dev, Docker and production. |
@@ -28,7 +29,6 @@ This is a factual record of how AI tools were used to build Folio, and of what w
 
 **Not used:**
 - **Context7 and the Supabase MCP server:** both required an interactive sign-in that wasn't available in this session. The installed packages' type definitions and bundled docs were used instead.
-- **The `code-review` skill:** not run. The independent pre-release review was done by a dedicated reviewer agent (below).
 
 ## Agents and responsibilities
 
@@ -79,7 +79,22 @@ The independent reviewer found no authorization bypass. Direct table writes, cro
 | App and database measured the 2 MB size limit differently | **Fixed.** The app limit is now 1.7 MB, leaving margin. |
 | Session cookie readable by JavaScript | **Fixed.** HttpOnly and SameSite=Lax; Secure in production. |
 | Sharing reveals whether an email belongs to a user | **Accepted and documented.** Low impact with public demo accounts. |
-| A lost save response can show a conflict against your own write | **Accepted and documented.** |
+| A lost save response can show a conflict against your own write | **Fixed later** (see the code review below). |
+
+## Pre-release code review (code-review skill) and dispositions
+
+| Finding | Disposition |
+| --- | --- |
+| The provisioning script's repair path reset demo passwords, which the new credential guard now blocks | **Fixed.** It confirms the email and re-verifies sign-in; otherwise it stops with a clear message. |
+| A save whose response was lost was retried with the old version and reported as a conflict | **Fixed in SQL.** `save_document` returns the current row when the stored content already equals the submitted content. Integration test T15b. |
+| Browser Back could restore an editor holding an old version, so the next save conflicted | **Fixed.** On open, the editor checks the server version and reloads if it is stale and nothing has been typed. |
+| An expired session surfaced as "Something went wrong" (anon has no EXECUTE grant) | **Fixed.** Permission-denied-for-function and JWT errors map to `not_authenticated`. Unit tests added. |
+| A `.txt` under 512 KB made of many short lines could exceed the content limit only after upload | **Fixed.** The generated JSON size is checked during import. Unit test added. |
+| `profiles.email` did not follow an auth email change | **Fixed.** Trigger on `auth.users` email updates. |
+| `handle_new_user` could fail on a display name over 120 characters or a user without an email | **Fixed.** |
+| Title truncation could split an emoji | **Fixed.** Truncation by code point. Unit test added. |
+| Provisioning matches seed documents by title | **Accepted and documented.** |
+| The workspace lists at most 200 documents | **Accepted and documented.** |
 
 ## Human decisions
 
@@ -92,7 +107,7 @@ Made by Hassan Ali during the session:
 
 ## Verification performed
 
-- Lint, typecheck, 61 unit tests, 24 authorization integration tests, and a production build all pass.
+- Lint, typecheck, 67 unit tests, 25 authorization integration tests, and a production build all pass.
 - The Playwright reviewer journey and import tests passed 4/4 against local dev, the Docker stack (fresh volume) and production at https://folio.cognetheus.dev.
 - **Docker:**
   - fresh-volume `up --build`;
