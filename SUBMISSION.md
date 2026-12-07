@@ -80,10 +80,10 @@ Migrations and the demo users are applied and provisioned automatically. See [do
 | Suite | Result |
 | --- | --- |
 | Lint / typecheck | Passed / passed |
-| Unit (Vitest) | 61 passed |
-| Authorization integration (Vitest, real sessions, hosted Supabase) | 24 passed |
+| Unit (Vitest) | 67 passed |
+| Authorization integration (Vitest, real sessions, hosted Supabase) | 25 passed |
 | Production build | Succeeded |
-| Playwright journey + import (4 tests) | 4/4 local dev · 4/4 Docker (fresh volume) · 4/4 production (https://folio.cognetheus.dev) |
+| Playwright journey + import (4 tests) | 4/4 local dev · 4/4 Docker (fresh volume, and again after the review-fix migration) · 4/4 production (https://folio.cognetheus.dev, after the review fixes) |
 
 ## Known limitations
 

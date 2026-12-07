@@ -63,3 +63,12 @@ Starts only after the release readiness gate passes: code frozen, all agents fin
 ## Pre-release code review (04:31, code-review skill, high)
 
 Findings being addressed: provisioning repair blocked by the demo-credential guard; a lost save response causing a false conflict; stale version after browser Back; expired session shown as a generic error; imports under 512 KB exceeding the JSON size limit; profile email not following auth email changes; trigger robustness; seed matching by title; title truncation splitting surrogate pairs. Accepted: the workspace list is capped at 200 documents (documented).
+
+## Review fixes and re-verification (04:35–04:45)
+
+- 04:36 Migration `20261207104000_save_retry_and_profile_sync.sql` pushed to hosted (dry run first; one migration applied).
+- 04:38 Unit 67 passed, integration 25 passed (new T15b retried-save test), lint and typecheck clean.
+- 04:39 Hosted provisioning re-run: all users verified, nothing created.
+- 04:40 Netlify production deploy of the fixes (clean worktree).
+- 04:43 Docker `folio-verify`: init applied the new migration on the existing volume (needed `--force-recreate init app`; documented). e2e 4/4 on Docker; e2e 4/4 on https://folio.cognetheus.dev.
+

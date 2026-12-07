@@ -73,7 +73,7 @@ restarts. Documents you create are kept.
 - Demo users and sample documents are created only if they are missing.
   Nothing is duplicated, and documents you create are never touched.
 
-New files in `supabase/migrations/` are applied on the next `up --build`.
+New files in `supabase/migrations/` are applied on the next `up --build`. If the `init` container still reports only the old migrations (an already-exited one-shot container can keep its previous image), run `docker compose up --build --force-recreate init app`. Data volumes are kept.
 
 ## Resetting (destructive)
 
