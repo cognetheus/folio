@@ -10,7 +10,7 @@ export const DEMO_IDENTITIES = [
     key: "bob",
     displayName: "Bob Chen",
     email: "bob@folio.example",
-    blurb: "Collaborator: can edit what Alice shares with him.",
+    blurb: "Collaborator: Alice shares her launch plan with him as an editor.",
   },
   {
     key: "charlie",

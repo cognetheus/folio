@@ -140,15 +140,15 @@ test.describe("import .txt", () => {
     await expect(editor.locator("b, strong")).toHaveCount(0);
   });
 
-  test("a .md file is rejected with an error", async ({ page }) => {
+  test("an unsupported file type (.html) is rejected with an error", async ({ page }) => {
     const dir = mkdtempSync(join(tmpdir(), "folio-e2e-"));
-    const file = join(dir, "notes.md");
-    writeFileSync(file, "# Not allowed\n", "utf8");
+    const file = join(dir, "notes.html");
+    writeFileSync(file, "<h1>Not allowed</h1>\n", "utf8");
 
     await signIn(page, "Alice");
     const before = page.url();
     await page.locator('input[type="file"]').first().setInputFiles(file);
-    await expect(page.getByText("Only .txt files are supported.")).toBeVisible();
+    await expect(page.getByText("Only .txt, .md and .markdown files are supported.")).toBeVisible();
     expect(page.url()).toBe(before);
   });
 
