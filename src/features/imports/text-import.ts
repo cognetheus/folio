@@ -1,8 +1,7 @@
 import type { JSONContent } from "@/features/documents/types";
 import { CONTENT_MAX_BYTES, TITLE_MAX } from "@/features/documents/validation";
 
-/** Supported import formats. Plain UTF-8 text only. */
-export const IMPORT_ACCEPT = ".txt,text/plain";
+/** Plain-text import. See parse-import.ts for the accepted formats (.txt, .md, .markdown). */
 export const IMPORT_MAX_BYTES = 512 * 1024; // 512 KB
 
 export type TextImportResult =
@@ -18,25 +17,9 @@ export function parseTextImport(fileName: string, bytes: Uint8Array): TextImport
   if (!/\.txt$/i.test(name)) {
     return { ok: false, error: "Only .txt files are supported." };
   }
-  if (bytes.byteLength === 0) {
-    return { ok: false, error: "The file is empty." };
-  }
-  if (bytes.byteLength > IMPORT_MAX_BYTES) {
-    return { ok: false, error: "The file is larger than the 512 KB import limit." };
-  }
-
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return { ok: false, error: "The file is not valid UTF-8 text." };
-  }
-  text = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-  // Strip control characters other than tab and newline.
-  text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
-  if (text.trim().length === 0) {
-    return { ok: false, error: "The file contains no text." };
-  }
+  const decoded = decodeImportText(bytes);
+  if (!decoded.ok) return decoded;
+  const text = decoded.text;
 
   const blocks = text.split(/\n{2,}/);
   const content: JSONContent[] = blocks.map((block) => {
@@ -52,17 +35,49 @@ export function parseTextImport(fileName: string, bytes: Uint8Array): TextImport
   });
 
   const doc: JSONContent = { type: "doc", content };
-  // Many short lines can make the stored JSON several times larger than the text itself.
-  if (new TextEncoder().encode(JSON.stringify(doc)).byteLength > CONTENT_MAX_BYTES) {
-    return { ok: false, error: "The file has too many lines to import. Split it into smaller files." };
-  }
+  if (exceedsContentLimit(doc)) return { ok: false, error: TOO_MANY_LINES };
 
-  const base = name.replace(/\.txt$/i, "").replace(/[_]+/g, " ").trim();
-  // Truncate by code point so an emoji or other surrogate pair is never split.
-  const title = Array.from(base.length > 0 ? base : "Imported document")
+  return { ok: true, title: titleFromFileName(name, /\.txt$/i), content: doc, paragraphs: content.length };
+}
+
+const TOO_MANY_LINES = "The file has too many lines to import. Split it into smaller files.";
+
+/** Many short lines can make the stored JSON several times larger than the text itself. */
+export function exceedsContentLimit(doc: JSONContent): boolean {
+  return new TextEncoder().encode(JSON.stringify(doc)).byteLength > CONTENT_MAX_BYTES;
+}
+export { TOO_MANY_LINES };
+
+/**
+ * Checks size, decodes strict UTF-8, drops a BOM, normalizes line endings and strips
+ * control characters other than tab and newline.
+ */
+export function decodeImportText(bytes: Uint8Array): { ok: true; text: string } | { ok: false; error: string } {
+  if (bytes.byteLength === 0) {
+    return { ok: false, error: "The file is empty." };
+  }
+  if (bytes.byteLength > IMPORT_MAX_BYTES) {
+    return { ok: false, error: "The file is larger than the 512 KB import limit." };
+  }
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { ok: false, error: "The file is not valid UTF-8 text." };
+  }
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+  if (text.trim().length === 0) {
+    return { ok: false, error: "The file contains no text." };
+  }
+  return { ok: true, text };
+}
+
+/** Title from the file name without its extension; truncated by code point so a surrogate pair is never split. */
+export function titleFromFileName(name: string, extension: RegExp): string {
+  const base = name.trim().replace(extension, "").replace(/[_]+/g, " ").trim();
+  return Array.from(base.length > 0 ? base : "Imported document")
     .slice(0, TITLE_MAX)
     .join("")
     .trim();
-
-  return { ok: true, title, content: doc, paragraphs: content.length };
 }
