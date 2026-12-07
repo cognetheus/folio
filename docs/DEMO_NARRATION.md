@@ -1,45 +1,51 @@
 # Folio walkthrough narration
 
-The narration for `media/folio-product-walkthrough.mp4`. The voice is synthetic: text-to-speech generated from this file, not a recording of Hassan Ali. Each `##` section is one chapter. `npm run demo:record` records the matching chapter of the production app and holds it at least as long as its narration.
+This is the narration for `media/folio-product-walkthrough.mp4`. Each `##` section is one chapter. `npm run demo:record` records the matching chapter of the production app and holds each chapter at least as long as its narration.
+
+The narrator is a generic synthetic voice produced by text-to-speech (Kokoro, British English male voice `bm_george`). The disclosure is in the written materials ([VIDEO_DESCRIPTION.md](VIDEO_DESCRIPTION.md), [AI_WORKFLOW.md](../AI_WORKFLOW.md)), not in the narration.
 
 The text is written to be spoken, so some names are spelled the way they should sound.
 
 ## intro
 
-This is Folio, a lightweight document workspace built for the Ajaia full stack assignment by Hassan Ali. Folio lets you write rich text documents, import plain text files, and share them with other people, with every access rule enforced by the database. This narration is AI generated, and everything you are about to see is the live production deployment at folio dot cognetheus dot dev.
+Folio is a lightweight collaborative document workspace, developed by Hassan Ali under Cognetheus. It focuses on a reliable document lifecycle: creating and editing rich text, storing it safely, and sharing it with exactly the right people.
 
 ## workspace
 
-Reviewers sign in with one click, as one of three demo accounts. These are real Supabase Auth sessions held in HTTP-only cookies, and public sign up is closed. Alice lands in her workspace. Documents she owns and documents shared with her are listed separately, so ownership is always clear.
+Reviewers sign in with one click, using public demo accounts backed by real Supabase sessions. Alice's workspace separates documents she owns from documents shared with her, and every row shows who owns it and what access you have.
 
 ## editor
 
-Alice creates a new document and names it Folio, Product Planning Demo. The editor is built on Tiptap. She adds a heading, then bold, italic and underlined text, a bulleted list and a numbered list. Folio saves automatically, shortly after typing stops, and the status in the header moves from saving to saved. After a reload, the document comes back exactly as written, because the content is stored as structured JSON and checked against the editor schema on the server.
+Alice creates a new document and names it Folio, Product Planning Demo. The Tiptap editor supports headings, bold, italic and underline, and bulleted and numbered lists. Changes save automatically, and the header moves from saving to saved. After a refresh, everything returns exactly as written, because the document is stored as structured JSON that is validated on the server and again inside the database.
 
-## import
+## files
 
-Next, importing. Alice uploads a plain text file called Team Meeting Notes. The file is checked in the browser and again on the server: UTF 8 only, up to 512 kilobytes, and never interpreted as HTML. Blank lines become paragraphs, and the file name becomes the title. The text opens as a new document that she owns.
+Next, file handling. Alice imports a Markdown file of team meeting notes. Headings, emphasis and lists become an editable document, while any raw HTML stays as literal text. Plain text files work too, up to 512 kilobytes. Any document can be exported back to Markdown or plain text.
 
-## share
+## sharing
 
-Now sharing. Alice opens the share dialog on her planning document and adds Bob by email. Only the owner can share, rename, remove access or delete a document.
+Sharing is role based. Alice gives Bob editor access to the planning document, and gives Charlie viewer access to the meeting notes. Only the owner can manage access, and every permission is enforced by Postgres, not by the interface.
 
-## collaborate
+## editor-role
 
-Bob signs in. The document appears under Shared with me, labelled with its owner. He can't rename it or share it again, but he can edit it. He adds a line, Reviewed by Bob, ready for the next iteration, and it saves. Every save carries the version it was based on, so a stale edit is rejected as a conflict instead of silently overwriting someone else's work.
+Bob finds the planning document under Shared with me. As an editor he can change the content, but he cannot rename it or share it again. He adds a line, Reviewed by Bob, ready for the next iteration, and it saves.
+
+## viewer-role
+
+Charlie opens the meeting notes as a viewer. The document is fully readable, the formatting tools are gone, and nothing pretends to save. A direct write to the API is refused as well.
 
 ## denied
 
-Charlie has no access. Even with the exact address, he sees Document unavailable. Row level security in Postgres returns nothing, so Folio doesn't even confirm that the document exists.
+The planning document was never shared with Charlie. Even with the exact address, Folio shows Document unavailable, without confirming that it exists. Every save also carries the version it started from, so a stale edit is rejected instead of silently overwriting newer work, and the editor keeps your unsaved text so you can copy or download it.
 
 ## architecture
 
-Under the hood, Folio is a Next JS 16 App Router application. Every Supabase call happens on the server, in server components and server actions, so the browser never holds a database key. Reads go through row level security policies, and every write goes through a database function that checks who is calling. The same build runs on Netlify against hosted Supabase, or locally with a single docker compose up, which starts Postgres, authentication, the API, migrations and demo data.
+Under the hood, Folio is a Next JS application where every Supabase call runs on the server, so the browser never holds a database key. Row level security governs reads, and every write goes through a database function that checks the caller's role. It runs on Netlify with hosted Supabase, or locally with a single docker compose command.
 
 ## workflow
 
-Folio was built with Claude Code in a time boxed session, with parallel agents for the editor, the interface, Docker and tests, followed by an independent security review and a code review. Their findings, the suggestions that were rejected, and the reasons are written up in the AI workflow document. The deliberate tradeoffs are asynchronous collaboration instead of real time editing, a single collaborator role, and plain text import only.
+Folio was built in two timeboxed passes with Claude Code. Parallel agents owned the database, the editor and the interface, while independent review agents challenged their work. Suggestions that did not hold up were changed or rejected, and the reasons are recorded in the AI workflow document. Real time co-editing was deliberately left out in favour of reliable asynchronous collaboration.
 
 ## closing
 
-Folio is live at folio dot cognetheus dot dev, and the source is on GitHub at cognetheus slash folio. Thanks for watching.
+Folio. Write, share, collaborate. Live at folio dot cognetheus dot dev, with the source on GitHub.
