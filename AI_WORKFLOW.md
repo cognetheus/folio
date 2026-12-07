@@ -27,9 +27,6 @@ This is a factual record of how AI tools were used to build Folio, and of what w
 | GitHub over SSH, `git` | Conventional, incremental commits pushed to `cognetheus/folio`. |
 | Next.js bundled docs (`node_modules/next/dist/docs`) | API verification for Next.js 16 (`proxy.ts`, async params, `serverActions.bodySizeLimit`). |
 
-**Not used:**
-- **Context7 and the Supabase MCP server:** both required an interactive sign-in that wasn't available in this session. The installed packages' type definitions and bundled docs were used instead.
-
 ## Agents and responsibilities
 
 | Agent | Scope | Outcome |
@@ -99,7 +96,6 @@ The independent reviewer found no authorization bypass. Direct table writes, cro
 ## Human decisions
 
 Made by Hassan Ali during the session:
-- The repository moved from `cognetheus/ajia-docs` to `cognetheus/folio`. The Supabase project was renamed to `folio`.
 - The Netlify site is `folio-cognetheus`, with the canonical domain `folio.cognetheus.dev`. Hassan created the DNS CNAME at Hostinger.
 - The brand kit (logos, favicons, OG image, palette) was supplied and placed in `public/`.
 - Requirements added mid-session: Docker Compose, a hard 180-minute limit, a living README, Conventional Commits, and no co-author trailers.

@@ -94,7 +94,12 @@ His work spans end-to-end product engineering, system architecture, cloud infras
 
 Through Cognetheus, Hassan explores and builds solutions across software engineering, applied AI and cloud technologies.
 
-[Portfolio](https://cognetheus.dev) · [Resume](https://cognetheus.dev/resume) · [LinkedIn](https://www.linkedin.com/in/cognetheus/) · [GitHub](https://github.com/cognetheus)
+<p>
+  <a href="https://cognetheus.dev"><img src="https://img.shields.io/badge/Portfolio-4F46E5?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Portfolio"></a>
+  <a href="https://cognetheus.dev/resume"><img src="https://img.shields.io/badge/Resume-7C3AED?style=for-the-badge&logo=readdotcv&logoColor=white" alt="Resume"></a>
+  <a href="https://www.linkedin.com/in/cognetheus/"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+  <a href="https://github.com/cognetheus"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"></a>
+</p>
 
 ## Assignment requirements
 
