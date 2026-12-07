@@ -25,7 +25,7 @@ export function Sidebar({ viewer, view }: { viewer: CurrentUser; view: DocumentF
     <aside className="border-b border-line bg-sunk md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-b-0">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 md:px-5 md:pt-6">
         <Link href="/" className="rounded-sm">
-          <Wordmark className="text-[1.75rem] leading-none" />
+          <Wordmark priority className="h-11 -ml-1" />
           <span className="sr-only">, all documents</span>
         </Link>
         <form action={signOutAction} className="md:hidden">

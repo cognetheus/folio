@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 py-16">
       <Link href="/" className="self-start rounded-sm">
-        <Wordmark className="text-3xl" />
+        <Wordmark className="h-12" />
         <span className="sr-only">, all documents</span>
       </Link>
       <h1 className="mt-8 font-serif text-2xl font-medium text-ink">Page not found</h1>

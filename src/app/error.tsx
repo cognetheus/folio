@@ -16,7 +16,7 @@ export default function WorkspaceError({ error, retry }: { error: unknown; retry
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 py-16">
-      <Wordmark className="text-3xl" />
+      <Wordmark className="h-12" />
       <h1 className="mt-8 font-serif text-2xl font-medium text-ink">This page couldn&apos;t load</h1>
       <p className="mt-2 text-ink-muted">
         Folio couldn&apos;t reach your documents. Check your connection and try again.

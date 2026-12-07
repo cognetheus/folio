@@ -18,7 +18,7 @@ export default async function LoginPage() {
       <main className="mx-auto grid w-full max-w-6xl flex-1 gap-12 px-5 py-12 sm:px-8 md:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] lg:gap-16">
         <section aria-labelledby="folio-title" className="flex flex-col lg:pt-6">
           <h1 id="folio-title" className="leading-[0.85]">
-            <Wordmark className="block text-[clamp(5rem,16vw,9.5rem)]" />
+            <Wordmark priority className="block h-[clamp(5.5rem,14vw,8.5rem)] -ml-2" />
           </h1>
           <p className="mt-6 max-w-[26ch] font-serif text-2xl leading-snug text-ink sm:text-[1.75rem]">
             Write, format and share documents with your team.

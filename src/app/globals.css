@@ -1,22 +1,24 @@
 @import "tailwindcss";
 
 /*
- * Folio design tokens.
- * Warm-white paper, subtle gray structure, charcoal ink, one restrained indigo.
+ * Folio design tokens, aligned with the Folio brand kit palette:
+ * indigo #4F46E5, violet #7C3AED, light indigo #EEF2FF, ink #111337, muted #525B72.
+ * Near-white paper and quiet gray-blue structure keep the brand indigo restrained.
  * Literata (reading serif) for document text and titles; Hanken Grotesk for interface.
  */
 @theme {
-  --color-paper: #faf9f6;      /* app background */
+  --color-paper: #f8f8fb;      /* app background */
   --color-surface: #ffffff;    /* document page, dialogs */
-  --color-sunk: #f2f0eb;       /* sidebar, toolbar wells, hover */
-  --color-line: #e6e3dc;       /* hairlines, borders */
-  --color-line-strong: #d4d0c6;
-  --color-ink: #24231f;        /* primary text */
-  --color-ink-muted: #6e6b63;  /* secondary text */
-  --color-ink-faint: #9a968c;  /* placeholders, meta */
-  --color-accent: #3f3d9e;     /* indigo: primary actions, focus, selection */
-  --color-accent-hover: #34328a;
-  --color-accent-soft: #ecebf8;
+  --color-sunk: #f1f1f6;       /* sidebar, toolbar wells, hover */
+  --color-line: #e3e4ee;       /* hairlines, borders */
+  --color-line-strong: #cbcedd;
+  --color-ink: #111337;        /* brand ink: primary text */
+  --color-ink-muted: #525b72;  /* brand muted: secondary text */
+  --color-ink-faint: #8a90a6;  /* placeholders, meta */
+  --color-accent: #4f46e5;     /* brand indigo: primary actions, focus, active */
+  --color-accent-hover: #4338ca;
+  --color-violet: #7c3aed;     /* brand violet: secondary accent, used sparingly */
+  --color-accent-soft: #eef2ff; /* brand light indigo */
   --color-danger: #a8322d;
   --color-danger-soft: #fbeceb;
   --color-success: #2f6b46;
@@ -28,8 +30,8 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
-  --shadow-page: 0 1px 2px rgb(36 35 31 / 0.04), 0 8px 24px -12px rgb(36 35 31 / 0.12);
-  --shadow-pop: 0 12px 32px -8px rgb(36 35 31 / 0.22), 0 2px 6px rgb(36 35 31 / 0.06);
+  --shadow-page: 0 1px 2px rgb(17 19 55 / 0.04), 0 8px 24px -12px rgb(17 19 55 / 0.14);
+  --shadow-pop: 0 12px 32px -8px rgb(17 19 55 / 0.22), 0 2px 6px rgb(17 19 55 / 0.06);
 }
 
 html {
