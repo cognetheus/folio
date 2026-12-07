@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { normalizeContent } from "@/features/documents/content-schema";
 import { getDocument, getViewer } from "@/features/documents/queries";
 import { DocumentEditor } from "@/features/editor/document-editor";
 
@@ -27,5 +29,23 @@ export default async function DocumentPage({ params }: Props) {
   const doc = await loadDocument(id);
   if (!doc) notFound();
 
-  return <DocumentEditor document={doc} viewer={viewer} />;
+  // Content written outside the app (e.g. a direct API call) might not match the editor
+  // schema. Tiptap would silently show an empty page and the next autosave would
+  // overwrite the stored content, so refuse to open it instead.
+  const normalized = normalizeContent(doc.content);
+  if (!normalized.ok) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-6">
+        <h1 className="font-serif text-2xl text-ink">This document can&apos;t be opened</h1>
+        <p className="text-ink-muted">
+          It contains content Folio doesn&apos;t support. It has not been changed.
+        </p>
+        <Link href="/" className="text-accent underline underline-offset-4">
+          Back to documents
+        </Link>
+      </main>
+    );
+  }
+
+  return <DocumentEditor document={{ ...doc, content: normalized.content }} viewer={viewer} />;
 }

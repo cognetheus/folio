@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeContent } from "./content-schema";
 import { mapDbError } from "./errors";
 import type { ActionResult, JSONContent } from "./types";
 import { contentSchema, documentIdSchema, titleSchema, versionSchema } from "./validation";
@@ -55,10 +56,12 @@ export async function saveDocumentAction(
   const parsedContent = contentSchema.safeParse(content);
   if (!parsedContent.success) return invalid("invalid_content", parsedContent.error.issues[0].message);
   if (!versionSchema.safeParse(expectedVersion).success) return invalid("invalid_content", "Invalid version.");
+  const normalized = normalizeContent(parsedContent.data);
+  if (!normalized.ok) return invalid("invalid_content", "The document contains unsupported content.");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_document", {
     p_document_id: documentId,
-    p_content: parsedContent.data,
+    p_content: normalized.content,
     p_expected_version: expectedVersion,
   });
   if (error || !data) return { ok: false, ...mapDbError(error) };

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { documentExtensions } from "./extensions";
 import { Placeholder } from "@tiptap/extensions";
 import type { CurrentUser, DocumentRecord } from "@/features/documents/types";
 import { ShareDialog } from "@/features/sharing/share-dialog";
@@ -20,11 +20,7 @@ interface DocumentEditorProps {
 export function DocumentEditor({ document: doc }: DocumentEditorProps) {
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        // No link UI yet: keep pasted/typed links but don't navigate away on click while editing.
-        link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
-      }),
+      ...documentExtensions,
       Placeholder.configure({ placeholder: "Start writing…" }),
     ],
     content: doc.content,
