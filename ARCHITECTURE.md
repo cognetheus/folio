@@ -1,6 +1,6 @@
 # Folio architecture
 
-Folio is a small document editor with asynchronous sharing: create, rename, format, save and reopen documents, import `.txt` and Markdown files, export Markdown or text, and share with another user as an editor or a viewer. Real-time co-editing is deliberately out of scope.
+Folio is a small document editor with asynchronous sharing: create, rename, format, save and reopen documents, set the page size, orientation and margins, import `.txt`, Markdown and Word files, export text, Markdown, Word or PDF (print), and share with another user as an editor or a viewer. Real-time co-editing is deliberately out of scope.
 
 ## System overview
 
@@ -47,6 +47,7 @@ erDiagram
     jsonb content "Tiptap JSON, validated, <= 2 MB"
     int version "optimistic concurrency"
     text seed_key UK "stable id for demo seeds (nullable)"
+    jsonb page_settings "page size, orientation, margins, border, background (null = A4 portrait)"
     timestamptz created_at
     timestamptz updated_at
   }
@@ -68,6 +69,7 @@ Migrations (applied in order, all non-destructive):
 | `20261207104000_save_retry_and_profile_sync.sql` | Idempotent retried saves, profile email sync, robust new-user trigger |
 | `20261207112000_roles_validation_seeds.sql` | Viewer/editor roles, `set_share_role`, nested content validation in SQL, `seed_key` |
 | `20261207113000_formatting_allowlist.sql` | Allowlisted alignment, font, colour and highlight formatting; strict link attributes |
+| `20261207120000_page_settings.sql` | `documents.page_settings`, `private.assert_valid_page_settings`, 4-argument `save_document` (`p_page_settings default null`, so the 3-argument call still works and keeps stored settings) |
 
 ## Authentication
 
@@ -84,7 +86,7 @@ Migrations (applied in order, all non-destructive):
 | Action | Owner | Editor | Viewer | Anyone else |
 | --- | --- | --- | --- | --- |
 | Read document, export | yes | yes | yes | no (`not_found`) |
-| Edit content (`save_document`) | yes | yes | no (`forbidden`) | no (`not_found`) |
+| Edit content and page setup (`save_document`) | yes | yes | no (`forbidden`) | no (`not_found`) |
 | Rename | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
 | Share, change role (`set_share_role`), revoke | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
 | Delete | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
@@ -129,9 +131,18 @@ How it is enforced:
 
 ## File import and export
 
-- Supported imports: UTF-8 `.txt`, `.md` and `.markdown`, up to 512 KB (`src/features/imports/parse-import.ts`, `text-import.ts`, `markdown-import.ts`).
-- Markdown is converted by a small, purpose-built parser into editor JSON: headings (H4 and deeper become H3), bold, italic, inline code, bullet and numbered lists (one nesting level), blockquotes, fenced code and rules. Raw HTML and link syntax stay literal text; there is no HTML pipeline. The parser is linear-time on adversarial input (a 512 KB test case is covered).
-- Export (`src/features/exports/`) is client-side: the current document is serialized to Markdown or plain text and downloaded as a file. Formatting without Markdown syntax (underline, fonts, colours, highlights, alignment) is exported as plain text.
+- Supported imports: UTF-8 `.txt`, `.md` and `.markdown` up to 512 KB, and Word `.docx` up to 5 MB (`src/features/imports/parse-import.ts`, `text-import.ts`, `markdown-import.ts`, `docx-import.ts`).
+- **DOCX:** JSZip first checks entry count, total uncompressed size and compression ratio (ZIP-bomb limits). Then mammoth converts the document to HTML with images dropped and no external resources fetched. htmlparser2 maps an allowlist of elements to editor JSON; everything else is unwrapped or dropped. `.doc` and `.docm` are rejected, and corrupted archives give a clear error.
+- Markdown is converted by a small, purpose-built parser into editor JSON: headings (H4 and deeper become H3), bold, italic, strikethrough, inline code, safe links (http, https, mailto), bullet and numbered lists (one nesting level), blockquotes, fenced code and rules. Raw HTML stays literal text; there is no HTML pipeline. The parser is linear-time on adversarial input (a 512 KB test case is covered).
+- Export (`src/features/exports/`) is client-side, from an accessible Radix menu. Plain text and Markdown are serialized from the editor JSON; Markdown has no syntax for underline, fonts, colours, highlight, alignment or page settings.
+- **Word (`.docx`)** is generated in the browser with the `docx` library. It maps headings, marks, fonts, sizes, colours, highlight (as shading), alignment, links, nested lists, quotes, code and rules. Page size, orientation (`w:pgSz` with `w:orient`), margins and border come from the document's page settings.
+- **PDF** opens the browser's print dialog on a hidden iframe that holds only the document. `@page` sets the size and margins from the page settings, with no CSS rotation; the reader chooses "Save as PDF".
+
+## Page setup
+
+- The contract is `src/features/documents/page-settings.ts`: sizes A4, A3, A5, Letter and Legal; portrait or landscape; margins of 5–80 mm that must leave at least 40 mm of content; border style, width, colour and inset; page background. It is a strict zod schema, and `private.assert_valid_page_settings` mirrors it in SQL.
+- Settings are saved **with the content** through `save_document`, so they share its version check (a stale settings change is a `version_conflict`) and its roles (viewers are `forbidden`). The autosaver sends them only when they changed.
+- `PageCanvas` draws the page at its real size in mm from `pageDimensions()`; landscape swaps width and height, with no CSS rotation. On phones the page reflows to the screen width, and exports keep the real size.
 - The import control is disabled until the page has hydrated, and a file chosen just before that is still picked up, so no selection is silently dropped.
 - Validated twice: on the client for instant feedback, and again on the server inside the Server Action. Checks:
   - extension;
@@ -181,5 +192,4 @@ How it is enforced:
 - Transfer of ownership.
 - Content merging or real-time collaboration (Yjs) instead of conflict-and-reload.
 - Version history.
-- DOCX import and export.
 - Rate limiting on sharing, plus a uniform response for unknown recipients (removes email existence probing).

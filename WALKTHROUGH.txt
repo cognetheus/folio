@@ -3,7 +3,8 @@ Folio walkthrough video
 
 Status: RECORDED (2026-12-07). Not yet uploaded to a public host.
 
-File: folio-product-walkthrough.mp4 (4 min 02 s, 1920x1080, H.264 + AAC, about 7 MB)
+File: folio-product-walkthrough.mp4 (4 min 01 s, 1920x1080, H.264 + AAC, 30 fps, about 8 MB)
+  SHA-256: 2a58da71808b04943de41a70e6585111a4f6bc9dbab26c837937dcaffc2eb65d
   - In the submission package: submission/media/folio-product-walkthrough.mp4
   - Regenerate: npm run demo:record  (see scripts/record-demo.mjs)
 
@@ -12,14 +13,15 @@ Video URL: <add the Google Drive / Loom / YouTube link here after uploading>
 How it was made:
   - Screen: Playwright native page video of the live production app (https://folio.cognetheus.dev),
     a single browser page at 1920x1080, signed in as the public demo accounts only.
-  - Narration: AI-generated, synthetic voice (Kokoro-82M open-weight text-to-speech, voice "am_michael").
-    It is not Hassan Ali's voice. Script: docs/DEMO_NARRATION.md.
-  - Merge: FFmpeg, with each chapter's narration placed at the moment its chapter starts.
+  - Narration: synthetic text-to-speech voice (Kokoro-82M, British English voice "bm_george").
+    It is not Hassan Ali's voice and does not imitate it. Script: docs/DEMO_NARRATION.md.
+    Disclosure: docs/VIDEO_DESCRIPTION.md.
+  - Merge: FFmpeg, with each chapter's narration placed when its chapter starts.
   - Documents created during the recording were deleted afterwards.
 
-Chapters: introduction; sign-in and workspace; create and format "Folio — Product Planning Demo";
-import "Team Meeting Notes"; share with Bob; Bob edits ("Reviewed by Bob — ready for the next
-iteration."); Charlie denied; architecture; AI workflow and tradeoffs; closing.
+Chapters: introduction; workspace; rich-text editing, links and page setup (landscape);
+Markdown and Word import, export menu; role-based sharing (Bob editor, Charlie viewer);
+Bob edits; Charlie's read-only view; Charlie denied; architecture; AI workflow; closing.
 
 Live app: https://folio.cognetheus.dev
 Fallback: https://folio-cognetheus.netlify.app

@@ -24,7 +24,7 @@ This is a factual record of how AI tools were used to build Folio, and of what w
 | Supabase CLI 3.5.0 | `link`, `db push`, `migration list`, `config diff` and `config push`, and `projects api-keys --reveal` to get the admin key for the provisioning run only. |
 | Netlify CLI 27.23.0 | Site creation, env vars, deploys, custom domain, TLS certificate. |
 | Docker / Compose | Building and verifying the self-contained local stack. |
-| Kokoro-82M (open-weight TTS), Playwright page video, FFmpeg | The walkthrough video. The narration is **AI-generated with a synthetic voice** (Kokoro voice `am_michael`), not a recording or clone of Hassan Ali's voice. The script is `scripts/record-demo.mjs`; the narration text is `docs/DEMO_NARRATION.md`. |
+| Kokoro-82M (open-weight TTS), Playwright page video, FFmpeg | The walkthrough video. The narration is **AI-generated with a synthetic voice** (Kokoro British English voice `bm_george`), not a recording or clone of Hassan Ali's voice. The script is `scripts/record-demo.mjs`; the narration text is `docs/DEMO_NARRATION.md`. |
 | GitHub over SSH, `git` | Conventional, incremental commits pushed to `cognetheus/folio`. |
 | Next.js bundled docs (`node_modules/next/dist/docs`) | API verification for Next.js 16 (`proxy.ts`, async params, `serverActions.bodySizeLimit`). |
 
@@ -100,13 +100,16 @@ The second 90-minute pass started from a verified release: commit `89f7750`, tag
 
 | Agent | Scope | Skill invoked (confirmed in its transcript) | Outcome |
 | --- | --- | --- | --- |
-| A: data integrity | Roles migration, SQL nested-content validation, `seed_key`, provisioning, role integration tests | `supabase:supabase-postgres-best-practices` | Migration tested on Docker in a rolled-back transaction, then pushed to hosted. 0 of 14 local and 0 of 3 hosted documents failed the new validator. Roles suite: 30 tests. |
+| A: data integrity | Roles migration, SQL nested-content validation, `seed_key`, provisioning, role integration tests | `supabase:supabase-postgres-best-practices` | Migration tested on Docker in a rolled-back transaction, then pushed to hosted. 0 of 14 local and 0 of 3 hosted documents failed the new validator. Roles suite: 30 tests (53 after page setup). |
 | B: editor and files | Markdown import, `.md`/`.txt` export, hydration-safe import control, unsaved-work recovery | `superpowers:test-driven-development` | Red-green on the parser, which hung on a 512 KB adversarial input before the fix. Files e2e passed. |
 | C: product UI | Role-aware share dialog, read-only viewer page, role badges, mobile fixes | `frontend-design:frontend-design` | Checked in a browser at 1440 px and 390 px as owner, editor and viewer. |
 | E: formatting | Font, size, colour, highlight, alignment, strikethrough, safe links with an in-app popover | `frontend-design`, `superpowers:test-driven-development` | Off-list pasted values are stripped, not rejected, at the lead's request; 52 validation unit tests. |
 | F: interaction | Confirm dialog, toasts, pending links, duplicate-click guard; replaced every `window.confirm` | `frontend-design:frontend-design` | No native dialogs remain (the `beforeunload` guard is intentionally kept). |
 | G: Word import | DOCX import (mammoth → allowlisted HTML mapping → editor JSON), Markdown links and strikethrough | `superpowers:test-driven-development` | See README → File handling. |
 | D1, D2 and verifiers | Independent review of `release-v1..HEAD`, role/dialog/duplicate-click e2e against production, a skeptical re-check of each finding | `superpowers:verification-before-completion` (QA) | See below. |
+| H: editor UX | Editor autofocus, a page-wide writing surface, selection kept across toolbar use, every native `<select>` replaced with an accessible Radix dropdown | `frontend-design:frontend-design` | Typecheck, lint and 236 unit tests passed; formatting, journey and focus e2e passed 6/6. It left one failure: R19a. The lead traced it to Radix portalling the role list behind the modal `<dialog>` top layer and fixed it by rendering the list inside the dialog. J had flagged the same risk. |
+| I: export | Radix export menu, Word (.docx) export with page size and orientation, print / save-as-PDF | `superpowers:test-driven-development` | 221 unit tests passing at hand-off, 18 of them for export. The unzipped DOCX XML is checked for `w:pgSz` (A4 portrait 11906×16838, landscape swapped with `orient="landscape"`). The export e2e passed 3/3 and inspected the downloaded files; PDF is honestly labelled as the browser's print dialog. |
+| J: page setup | `page_settings` column and validator, 4-argument `save_document`, page setup dialog, page canvas, orientation | `supabase:supabase-postgres-best-practices` | Tested on Docker, then pushed to hosted with a dry run first. The 3-argument call from the already-deployed app still resolves and keeps the stored settings, so the deploy order didn't matter. Roles integration: 53 tests, including landscape round trips, editor reads, viewer `forbidden` and 9 invalid shapes. Orientation changes the real page dimensions, not a CSS rotation. |
 
 **Decisions made with evidence rather than by assumption:**
 - **Navigation latency.** Before changing anything, the lead measured production: 1.8–2.3 s per navigation, 7.8 s sign-in. The cause was found, not guessed: Netlify functions run in us-east-2, Supabase in ap-southeast-2, and each page made 3–4 sequential trans-Pacific calls. The JWKS endpoint showed ES256 signing keys, so `getClaims()` could verify sessions locally. The measured result is in README → Performance.
@@ -114,6 +117,19 @@ The second 90-minute pass started from a verified release: commit `89f7750`, tag
 - **Pasted formatting.** E's first design rejected off-list fonts and colours on save. The lead changed it to strip them, because text pasted from other sites would otherwise make a document impossible to save.
 - **User enumeration.** A recommended against a uniform "shared" response, because the dialog would then report shares that never happened. Accepted and documented.
 - **Images were deferred.** They need Storage buckets and role-aware policies in both the hosted and Docker stacks, which the remaining time couldn't verify safely.
+- **Independent review (D1) found three real issues.** A skeptical verifier confirmed each one against the code:
+  - **Medium:** unsaved edits could be lost when navigating in the app after a save was refused. Fixed; see the commit log.
+  - **Low:** pasted ordered-list attributes were accepted by the editor but rejected by the database.
+  - **Low:** C1 control characters in a link passed the client check but failed the database check.
+
+  Both low findings were fixed with regression tests (`8116592`). No authorization bypass was found.
+- **Production QA (D2)** ran `tests/e2e/roles.spec.ts` against https://folio.cognetheus.dev with 6 of 6 passing:
+  - viewer share, editor save, and a live downgrade while the editor was open;
+  - the in-app delete dialog (no native dialogs);
+  - exactly one document from a triple-clicked "New document";
+  - navigation feedback in 16 ms.
+
+  The seed share was intact afterwards, and no test documents were left behind.
 - **Two e2e failures were test bugs, not app bugs.** The lead reproduced both in the browser before changing the tests: a prompt-based link test superseded by the popover, and macOS `Home`/`End` keys that don't move the cursor in Chromium.
 
 ## Human decisions
@@ -126,18 +142,16 @@ Made by Hassan Ali during the session:
 
 ## Verification performed
 
-- Lint, typecheck, 67 unit tests, 25 authorization integration tests, and a production build all pass.
-- The Playwright reviewer journey and import tests passed 4/4 against local dev, the Docker stack (fresh volume) and production at https://folio.cognetheus.dev.
-- **Docker:**
-  - fresh-volume `up --build`;
-  - all services healthy, `init` exits 0;
-  - a `down`/`up` cycle preserved users, documents, shares and formatted content;
-  - `init` re-runs are idempotent.
-- **Hosted:**
-  - migrations match (`migration list`);
-  - provisioning is idempotent;
-  - signup is closed;
-  - the TLS certificate is valid and HTTP redirects to HTTPS.
+Final code, observed 2026-12-07:
+- Lint and typecheck: clean.
+- Unit tests: 236 passed.
+- Authorization integration tests: 78 passed, against hosted Supabase with real sessions.
+- Playwright: 24/24 on local dev and 24/24 on production (https://folio.cognetheus.dev, deployed commit `f85fb4b`).
+- Docker (port 3300, all 7 migrations applied by `init`, idempotent re-run): 21 passed, 1 not run.
+  - `page-setup` failed on a size read during a re-render. It passed after a test fix.
+  - `PERF-02` can't pass against Docker, because it counts documents through the hosted API while the app writes to its own database.
+- Hosted: migrations are pushed with a dry run first, provisioning is idempotent, signup is closed, and the TLS certificate is valid.
+- The walkthrough was recorded against production, and its duration and frames were checked with ffprobe.
 
 ## Remaining limitations
 

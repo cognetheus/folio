@@ -79,8 +79,8 @@ Folio is a lightweight collaborative document workspace built for the **Ajaia Fu
 | Live application: https://folio.cognetheus.dev | **Verified.** HTTPS (Let's Encrypt), full browser test suite passing |
 | Fallback deployment: https://folio-cognetheus.netlify.app | **Verified.** Same Netlify site |
 | GitHub repository: https://github.com/cognetheus/folio | **Verified** |
-| Walkthrough video | Recorded: 4 min 02 s with AI-generated narration (synthetic voice), in the submission package as `media/folio-product-walkthrough.mp4`. Hosted link pending upload; see [WALKTHROUGH.txt](WALKTHROUGH.txt) |
-| Google Drive submission folder | **Pending.** Not uploaded by the build process |
+| Walkthrough video | Recorded: 4 min 01 s, narrated by a synthetic voice, in the submission package as `media/folio-product-walkthrough.mp4`. Hosted link not yet available; see [WALKTHROUGH.txt](WALKTHROUGH.txt) |
+| Google Drive submission folder | **Not uploaded.** Manual step; the package is prepared locally (see [SUBMISSION.md](SUBMISSION.md)) |
 | Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) | Available |
 | AI workflow: [AI_WORKFLOW.md](AI_WORKFLOW.md) | Available |
 | Submission manifest: [SUBMISSION.md](SUBMISSION.md) | Available |
@@ -112,9 +112,9 @@ Status key: **Verified** means exercised by an automated test or a recorded manu
 | Rich-text editing | Tiptap v3 editor with toolbar and shortcuts | Verified | e2e journey |
 | Save and reopen | Debounced autosave + Cmd/Ctrl+S → `save_document`; reload restores content | Verified | e2e journey (reload); integration T04/T05 |
 | Bold, italic, underline | StarterKit marks | Verified | e2e checks `<strong>`, `<em>`, `<u>` after reload |
-| Headings | H1–H3 via "Text style" select | Verified | e2e checks `<h1>` after reload |
+| Headings | H1–H3 via the "Text style" dropdown | Verified | e2e checks `<h1>` after reload |
 | Bulleted and numbered lists | StarterKit lists | Verified | e2e checks `ul > li`, `ol > li` after reload |
-| File upload/import | UTF-8 `.txt`, `.md` and `.markdown` up to 512 KB → new document; control disabled until the page is ready | Verified | e2e `files.spec.ts` (pre-hydration selection, Markdown, rejection) and journey import tests; unit tests |
+| File upload/import | `.txt`, `.md`, `.markdown` (512 KB) and Word `.docx` (5 MB, ZIP limits, allowlisted conversion) → new editable document; control disabled until the page is ready | Verified | e2e `files.spec.ts`, `import-formats.spec.ts` (8 cases incl. corrupted DOCX); unit tests |
 | Document ownership | `documents.owner_id`; owner-only rename, sharing, role changes and deletion | Verified | integration tests (`authorization.test.ts`, `roles.test.ts`) |
 | Sharing | Owner shares by email with a role → `share_document`; change role → `set_share_role`; revoke | Verified | e2e (Alice → Bob); integration T08, T13, T14, T16 and `roles.test.ts` |
 | Owned vs shared documents | Workspace views and "Shared by …" indicator | Verified | e2e (Bob finds it under "Shared with me"); screenshots |
@@ -124,11 +124,13 @@ Status key: **Verified** means exercised by an automated test or a recorded manu
 | Live deployment | Netlify + Supabase at https://folio.cognetheus.dev | Verified | e2e suite passed against the canonical URL |
 | Architecture documentation | [ARCHITECTURE.md](ARCHITECTURE.md) | Verified | file present, diagrams match code |
 | AI workflow documentation | [AI_WORKFLOW.md](AI_WORKFLOW.md) | Verified | file present |
-| Walkthrough video | `npm run demo:record` ([scripts/record-demo.mjs](scripts/record-demo.mjs)), narration in [docs/DEMO_NARRATION.md](docs/DEMO_NARRATION.md) | Implemented; upload pending | 4:02 MP4 recorded from production; frames and audio sync checked |
-| **Stretch: viewer and editor roles** | `document_shares.role`; the database refuses saves from viewers, and a downgrade applies to an already open editor on its next save | Verified | `roles.test.ts` (30 tests, real sessions); browser check of the viewer UI |
-| Stretch: Markdown and text export | Client-side `.md` / `.txt` download from the editor | Verified | e2e byte-exact download checks; unit serializer tests |
-| Stretch: unsaved-work recovery | After a conflict or a downgrade: copy or download your version, or reload after an in-app confirmation | Verified | unit autosave tests |
-| Docker Compose local setup | Self-contained Postgres + GoTrue + PostgREST + gateway + init + app | Verified | fresh-volume `up --build`, e2e 4/4 against Docker, persistence check |
+| Walkthrough video | `npm run demo:record` ([scripts/record-demo.mjs](scripts/record-demo.mjs)), narration in [docs/DEMO_NARRATION.md](docs/DEMO_NARRATION.md) | Implemented; upload pending | 4:01 MP4 recorded from production (shows page setup, DOCX import, export, roles); checked with ffprobe and by inspecting sampled frames |
+| **Stretch: viewer and editor roles** | `document_shares.role`; the database refuses saves from viewers, and a downgrade applies to an already open editor on its next save | Verified | `roles.test.ts` (53 tests, real sessions); `roles.spec.ts` R19a–c on production |
+| Stretch: export | Plain text, Markdown, Word (`.docx`, honours page size, orientation and margins) and print / save as PDF | Verified | e2e `export-formats.spec.ts` opens the downloaded files (DOCX unzipped); unit tests check `w:pgSz` for portrait and landscape |
+| Stretch: page setup | Per-document page size (A4, A3, A5, Letter, Legal), portrait/landscape, margins, border and background; saved with the content through `save_document`, so it shares the document's version and roles | Verified | `page-setup.spec.ts` (landscape persists after reload); `roles.test.ts` (editor can, viewer `forbidden`, 9 invalid shapes rejected) |
+| Stretch: editor UX | Rich formatting (font, size, colour, highlight, alignment, strike, safe links with Cmd/Ctrl+K), autofocus, accessible custom dropdowns, in-app dialogs and toasts | Verified | `formatting.spec.ts`, `editor-focus.spec.ts`, `roles.spec.ts` (UX-01/02) |
+| Stretch: unsaved-work recovery | After a conflict or a downgrade: copy or download your version; leaving with refused edits asks first | Verified | unit autosave tests; `roles.spec.ts` R19c |
+| Docker Compose local setup | Self-contained Postgres + GoTrue + PostgREST + gateway + init + app | Verified | fresh-volume `up --build`; all 7 migrations applied by `init`; e2e 21 passed against Docker (see Testing); persistence check |
 
 ## Reviewer quick start
 
@@ -163,11 +165,14 @@ Click **Sign in as Alice** (or Bob or Charlie) on the login page. One click crea
 **Rich-text editing**
 - Tiptap v3: bold, italic, underline, paragraph, headings 1–3, bulleted and numbered lists, undo/redo.
 - Keyboard shortcuts (Cmd/Ctrl+B/I/U/Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Alt+1–3, Cmd/Ctrl+Shift+7/8, Cmd/Ctrl+S).
-- An accessible toolbar (`aria-pressed`, labels, shortcut hints) and a page-like canvas set in Literata.
+- Font family, size, text colour, highlight, alignment, strikethrough, clear formatting, and safe links (http, https, mailto) from an in-app link dialog or Cmd/Ctrl+K. Off-list pasted formatting is stripped, not rejected.
+- An accessible toolbar (`aria-pressed`, labels, shortcut hints) with Radix dropdowns (keyboard, typeahead, Escape) that keep your selection and return focus to the text.
+- The editor is focused when a document opens (not for viewers or on touch devices), and clicking anywhere on the page continues writing.
+- **Page setup:** A4, A3, A5, Letter or Legal; portrait or landscape; margin presets or custom margins; an optional border and page background. The page is drawn at its real size (landscape swaps the real dimensions; it is not a CSS rotation), saved with the document, and seen identically by collaborators. New documents default to A4 portrait.
 
 **File handling**
-- Import a UTF-8 `.txt`, `.md` or `.markdown` file (up to 512 KB) as a new editable document. It's validated in the browser and again on the server. Markdown headings, bold, italic, inline code, lists, blockquotes, code blocks and rules become formatting; raw HTML and link syntax stay literal text.
-- Export any document you can open as Markdown (`.md`) or plain text (`.txt`). Underline, fonts, colours and highlights have no Markdown syntax and are exported as plain text.
+- Import a UTF-8 `.txt`, `.md` or `.markdown` file (up to 512 KB) or a Word `.docx` file (up to 5 MB) as a new editable document. It's validated in the browser and again on the server. Markdown headings, emphasis, strikethrough, inline code, lists, blockquotes, code blocks, rules and safe links become formatting; raw HTML stays literal text. DOCX goes through mammoth, then an allowlist mapping; ZIP size and entry limits apply, external resources are never fetched, and images, scripts and `.doc`/`.docm` files are rejected or dropped.
+- Export any document you can open as plain text, Markdown, Word (`.docx`, with the document's page size, orientation, margins and border) or PDF through the browser's print dialog ("Save as PDF"). Markdown can't represent underline, fonts, colours, highlight, alignment or page settings.
 - The import control stays disabled ("Loading…") until the page is interactive, so a file chosen too early is never silently dropped.
 
 **Collaboration and sharing (asynchronous)**
@@ -404,12 +409,12 @@ Observed results from runs on 2026-12-07:
 | --- | --- | --- |
 | Lint | `npm run lint` | Passed (0 errors, 0 warnings) |
 | Type check | `npm run typecheck` | Passed (0 errors) |
-| Unit tests | `npm run test:unit` | 67 passed (4 files) |
-| Authorization integration tests (hosted Supabase, real sessions) | `npm run test:integration` | 25 passed |
+| Unit tests | `npm run test:unit` | 236 passed (13 files) |
+| Authorization integration tests (hosted Supabase, real sessions) | `npm run test:integration` | 78 passed (`authorization.test.ts`, `roles.test.ts`) |
 | Production build | `npm run build` | Compiled successfully (routes `/`, `/login`, `/documents/[id]`, `/api/health`; proxy) |
-| Browser journey, local dev | `npm run test:e2e` | 4/4 passed |
-| Browser journey, Docker (fresh volume, port 3300) | `E2E_BASE_URL=http://localhost:3300 npm run test:e2e` | 4/4 passed |
-| Browser journey, production (https://folio.cognetheus.dev) | `E2E_BASE_URL=https://folio.cognetheus.dev npm run test:e2e` | 4/4 passed |
+| Browser suite, local dev (9 spec files) | `npm run test:e2e` | 24/24 passed |
+| Browser suite, Docker (port 3300, all 7 migrations applied by `init`) | `E2E_BASE_URL=http://localhost:3300 npm run test:e2e` | 21 passed, 1 not run. `page-setup` failed on a size read during a re-render; after a test fix it passed on rerun. `PERF-02` counts documents through the hosted API while the app writes to the Docker database, so it can't pass against Docker (test-environment mismatch). It passes on local and production. |
+| Browser suite, production (https://folio.cognetheus.dev, commit `f85fb4b`) | `E2E_BASE_URL=https://folio.cognetheus.dev npm run test:e2e` | 24/24 passed |
 | Docker verification | `docker compose config`, `up --build -d`, `ps`, `logs init`, `down`, `up -d` | All services healthy, `init` exit 0, idempotent re-run, data persisted |
 | Deployment smoke | `curl /api/health`, `/login` on both URLs; TLS certificate check | 200 and valid Let's Encrypt certificate; HTTP redirects to HTTPS |
 
@@ -477,7 +482,10 @@ Resolved in the second pass (previously listed here): a single collaborator role
 | Concurrent edits are rejected, not merged; your text is kept for copy or download, then you reload | Intentional | Correct and simple; merging needs CRDTs or OT |
 | No ownership transfer | Intentional | Timebox |
 | No image insertion | Deferred | It needs Supabase Storage in both the hosted and Docker stacks, with storage policies that follow document roles. It didn't fit the timebox safely. |
-| Export is Markdown and plain text only; underline, fonts, colours and highlights become plain text | Intentional | No DOCX export in this timebox |
+| PDF export uses the browser's print dialog ("Save as PDF"), not a generated file; page borders may be clipped outside Chromium | Intentional | No server-side PDF renderer in this timebox; labelled honestly in the menu |
+| Word export: numbered lists restart at 1, highlights become shading, code language is dropped | Known | Mapping limits of the `docx` library in this timebox |
+| On phones the page reflows to the screen width instead of showing the real page size | Intentional | A 210 mm page can't be read on a 390 px screen; exports still use the real size |
+| Browser Back (not the in-app back link) after a refused save leaves without asking | Known | The in-app link asks first and tab close or reload is guarded; App Router history navigation can't be cancelled |
 | Demo accounts are shared by all reviewers | Infrastructure | Public demo, no sign-up |
 | Sharing reveals whether an email belongs to a Folio user | Accepted | Only a signed-in document owner can probe it, and sign-up is closed. A uniform "shared" response would make the dialog report shares that never happened. |
 | The workspace lists the 200 most recently updated documents | Known | No pagination yet; far above demo usage |
@@ -531,7 +539,7 @@ With another 2–4 hours, in priority order:
 | Screenshots | [screenshots/](screenshots/) |
 | Live deployment | https://folio.cognetheus.dev |
 | Docker configuration | [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [docker/](docker/), [docs/DOCKER.md](docs/DOCKER.md) |
-| Google Drive folder | Pending (human upload) |
+| Google Drive folder | Not uploaded (manual step) |
 
 ## Author
 
