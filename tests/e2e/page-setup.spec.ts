@@ -48,7 +48,12 @@ test("page setup: landscape persists across reload without touching content", as
 
   await page.reload();
   await expect(canvas).toHaveAttribute("data-orientation", "landscape");
-  const box = await canvas.boundingBox();
-  expect(box!.width).toBeGreaterThan(box!.height);
+  // The page can re-render once after load (stale-version check), so read the size when it is stable.
+  await expect
+    .poll(async () => {
+      const box = await canvas.boundingBox();
+      return box ? box.width > box.height : null;
+    })
+    .toBe(true);
   await expect(editorContent(page)).toContainText("Page setup content");
 });
