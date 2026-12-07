@@ -23,6 +23,8 @@ export function Wordmark({
       height={132}
       unoptimized
       priority={priority}
+      loading={priority ? "eager" : undefined}
+      style={{ width: "auto" }}
       className={clsx("w-auto select-none", className)}
     />
   );
