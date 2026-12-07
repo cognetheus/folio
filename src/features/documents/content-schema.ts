@@ -17,8 +17,11 @@ export function normalizeContent(
     const node = Node.fromJSON(schema, content as Record<string, unknown>);
     node.check();
     if (node.type.name !== "doc") return { ok: false };
-    return { ok: true, content: node.toJSON() as JSONContent };
-  } catch {
+    // ProseMirror attrs are null-prototype objects; React can't pass those to Client
+    // Components or Server Actions, so return plain JSON.
+    return { ok: true, content: JSON.parse(JSON.stringify(node.toJSON())) as JSONContent };
+  } catch (error) {
+    console.warn("[content-schema] rejected content:", error instanceof Error ? error.message : String(error));
     return { ok: false };
   }
 }

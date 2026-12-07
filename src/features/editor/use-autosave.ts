@@ -1,5 +1,6 @@
 "use client";
 
+import type { JSONContent } from "@/features/documents/types";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Editor } from "@tiptap/react";
 import { saveDocumentAction } from "@/features/documents/actions";
@@ -32,7 +33,9 @@ export function useAutosave({ documentId, version, updatedAt, editor }: UseAutos
   // transactions, so the initial content load never schedules a save.
   useEffect(() => {
     if (!editor) return;
-    saver.attach(() => (editor.isDestroyed ? null : editor.getJSON()));
+    // ProseMirror builds attrs as null-prototype objects, which React's Server Action
+    // serializer does not treat as plain data. A JSON round-trip yields plain objects.
+    saver.attach(() => (editor.isDestroyed ? null : (JSON.parse(JSON.stringify(editor.getJSON())) as JSONContent)));
     const onUpdate = () => saver.markDirty();
     editor.on("update", onUpdate);
     return () => {
