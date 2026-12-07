@@ -12,7 +12,7 @@ test("formatting toolbar", async ({ page }) => {
   const editor = editorContent(page);
   await editor.click();
   await page.keyboard.type("Hello formatted world");
-  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("ControlOrMeta+a");
   const tb = page.getByRole("toolbar", { name: "Formatting" });
   await tb.getByRole("combobox", { name: "Font", exact: true }).selectOption({ label: "Georgia" });
   await tb.getByRole("combobox", { name: "Font size" }).selectOption({ label: "24" });
@@ -26,7 +26,7 @@ test("formatting toolbar", async ({ page }) => {
   await expect(tb.getByRole("combobox", { name: "Font size" })).toHaveValue("24px");
   await expect(tb.getByRole("button", { name: "Align center" })).toHaveAttribute("aria-pressed", "true");
   // Link with Ctrl+K on selection
-  await editor.click(); await page.keyboard.press("End"); await page.keyboard.press("Shift+Home");
+  await editor.click(); await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Insert link" });
   await expect(dialog).toBeVisible();
@@ -45,7 +45,8 @@ test("formatting toolbar", async ({ page }) => {
   await expect(edit).toBeHidden();
   await expect(editor).toBeFocused();
   // Empty-selection insert
-  await page.keyboard.press("End"); await page.keyboard.press("Enter");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await page.keyboard.press("Enter");
   await tb.getByRole("button", { name: "Link" }).click();
   const ins = page.getByRole("dialog", { name: "Insert link" });
   await ins.getByLabel("Text to display").fill("Docs");
@@ -56,12 +57,12 @@ test("formatting toolbar", async ({ page }) => {
   await page.reload();
   await expect(editorContent(page).locator("mark[data-color='#fef08a']")).toBeVisible();
   await expect(editorContent(page).locator("span[style*='Georgia']").first()).toBeVisible();
-  await expect(editorContent(page).locator("p[style*='text-align: center']")).toBeVisible();
+  await expect(editorContent(page).locator("p[style*='text-align: center']").first()).toBeVisible();
   await expect(editorContent(page).locator("s").first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   const overflow = await page.getByRole("toolbar", { name: "Formatting" }).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: "/private/tmp/claude-502/s/476663597125/scratchpad/e2e/mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("toolbar-mobile.png") });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.screenshot({ path: "/private/tmp/claude-502/s/476663597125/scratchpad/e2e/desktop.png" });
+  await page.screenshot({ path: test.info().outputPath("toolbar-desktop.png") });
 });
