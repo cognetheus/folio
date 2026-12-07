@@ -1,5 +1,5 @@
 import type { JSONContent } from "@/features/documents/types";
-import { TITLE_MAX } from "@/features/documents/validation";
+import { CONTENT_MAX_BYTES, TITLE_MAX } from "@/features/documents/validation";
 
 /** Supported import formats. Plain UTF-8 text only. */
 export const IMPORT_ACCEPT = ".txt,text/plain";
@@ -51,8 +51,18 @@ export function parseTextImport(fileName: string, bytes: Uint8Array): TextImport
     return inline.length > 0 ? { type: "paragraph", content: inline } : { type: "paragraph" };
   });
 
-  const base = name.replace(/\.txt$/i, "").replace(/[_]+/g, " ").trim();
-  const title = (base.length > 0 ? base : "Imported document").slice(0, TITLE_MAX);
+  const doc: JSONContent = { type: "doc", content };
+  // Many short lines can make the stored JSON several times larger than the text itself.
+  if (new TextEncoder().encode(JSON.stringify(doc)).byteLength > CONTENT_MAX_BYTES) {
+    return { ok: false, error: "The file has too many lines to import. Split it into smaller files." };
+  }
 
-  return { ok: true, title, content: { type: "doc", content }, paragraphs: content.length };
+  const base = name.replace(/\.txt$/i, "").replace(/[_]+/g, " ").trim();
+  // Truncate by code point so an emoji or other surrogate pair is never split.
+  const title = Array.from(base.length > 0 ? base : "Imported document")
+    .slice(0, TITLE_MAX)
+    .join("")
+    .trim();
+
+  return { ok: true, title, content: doc, paragraphs: content.length };
 }

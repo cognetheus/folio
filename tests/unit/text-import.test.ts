@@ -129,4 +129,21 @@ describe("parseTextImport", () => {
     const bytes = new Uint8Array([...enc("hello "), 0xc3, 0x28, ...enc(" world")]);
     expect(parseTextImport("mid.txt", bytes)).toMatchObject({ ok: false });
   });
+
+  it("rejects a file under 512 KB whose document JSON would exceed the content limit", () => {
+    const text = "a\n\n".repeat(Math.floor(IMPORT_MAX_BYTES / 3));
+    expect(enc(text).byteLength).toBeLessThanOrEqual(IMPORT_MAX_BYTES);
+    expect(parseTextImport("lines.txt", enc(text))).toEqual({
+      ok: false,
+      error: "The file has too many lines to import. Split it into smaller files.",
+    });
+  });
+
+  it("never splits a surrogate pair when capping the title", () => {
+    const name = `${"x".repeat(199)}😀😀.txt`;
+    const { title } = expectOk(parseTextImport(name, enc("hi")));
+    expect(Array.from(title)).toHaveLength(200);
+    expect(title.endsWith("😀")).toBe(true);
+    expect(title).not.toMatch(/[\uD800-\uDBFF]$/);
+  });
 });
