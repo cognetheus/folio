@@ -24,8 +24,8 @@ export default async function LoginPage() {
             Write, format and share documents with your team.
           </p>
           <p className="mt-4 max-w-[48ch] text-ink-muted">
-            Draft in a clean editor, bring in plain text files, and give teammates edit access by
-            email. Pick a demo account to see the workspace from each side of a share.
+            Draft in a clean editor, bring in plain text files, and share by email as an editor or
+            a viewer. Pick a demo account to see the workspace from each side of a share.
           </p>
         </section>
 

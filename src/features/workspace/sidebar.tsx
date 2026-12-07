@@ -42,7 +42,7 @@ export function Sidebar({ viewer, view }: { viewer: CurrentUser; view: DocumentF
       </div>
 
       <nav aria-label="Documents" className="mt-3 md:mt-6 md:px-3">
-        <ul className="flex gap-1 overflow-x-auto px-4 md:flex-col md:px-0">
+        <ul className="flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:flex-col md:px-0">
           {WORKSPACE_VIEWS.map((item) => {
             const Icon = ICONS[item.value];
             const active = item.value === view;
@@ -58,7 +58,8 @@ export function Sidebar({ viewer, view }: { viewer: CurrentUser; view: DocumentF
                       : "border-transparent text-ink-muted hover:text-ink md:hover:bg-line/60",
                   )}
                 >
-                  <Icon aria-hidden className="size-4" />
+                  {/* Icons are dropped on phones so all three views fit without scrolling. */}
+                  <Icon aria-hidden className="size-4 max-sm:hidden" />
                   {item.label}
                 </Link>
               </li>

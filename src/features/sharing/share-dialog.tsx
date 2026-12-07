@@ -3,11 +3,12 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { Lock, UserPlus, Users, X } from "lucide-react";
 import { DEMO_IDENTITIES as DEMO_USERS } from "@/features/auth/demo-identities";
-import type { ActionResult, Collaborator } from "@/features/documents/types";
+import type { ActionResult, Collaborator, DocumentRole, ShareRole } from "@/features/documents/types";
 import {
   listCollaboratorsAction,
   revokeShareAction,
   shareDocumentAction,
+  updateShareRoleAction,
 } from "@/features/sharing/actions";
 import { Avatar } from "@/components/avatar";
 import { buttonClass } from "@/components/button-styles";
@@ -16,26 +17,45 @@ import { Spinner } from "@/components/spinner";
 
 type Message = { tone: "error" | "success"; text: string };
 
+const ROLE_OPTIONS: { value: ShareRole; label: string; description: string }[] = [
+  { value: "editor", label: "Editor", description: "Can view and edit" },
+  { value: "viewer", label: "Viewer", description: "Can view and export, cannot edit" },
+];
+
+const roleLabel = (role: ShareRole) => (role === "viewer" ? "Viewer" : "Editor");
+const roleAbility = (role: ShareRole) => (role === "viewer" ? "view" : "edit");
+
+const selectClass =
+  "h-9 shrink-0 rounded-md border border-line-strong bg-surface px-2 text-sm text-ink focus-visible:border-accent disabled:opacity-60";
+
 function errorText(result: Extract<ActionResult<unknown>, { ok: false }>): string {
   if (result.code === "forbidden") return "Only the owner can share this document.";
   if (result.code === "invalid_recipient") return result.error || "No Folio user has that email address.";
+  if (result.code === "invalid_role") return "Choose either Editor or Viewer.";
   return result.error;
 }
 
 /**
  * Self-contained share control: a trigger button plus a modal dialog.
- * Owners can add and remove collaborators; collaborators see who has access.
+ * Owners add people with a role, change roles and remove access.
+ * Collaborators get a read-only list of who has access and their own role.
  */
 export function ShareDialog({
   documentId,
   isOwner,
   ownerName,
   ownerEmail,
+  currentUserId,
+  role,
 }: {
   documentId: string;
   isOwner: boolean;
   ownerName: string;
   ownerEmail: string;
+  /** The signed-in user, used to mark "you" in the list. */
+  currentUserId?: string;
+  /** The signed-in user's role on this document. */
+  role?: DocumentRole;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -44,6 +64,8 @@ export function ShareDialog({
   const descId = useId();
   const emailId = useId();
   const messageId = useId();
+  const roleId = useId();
+  const roleHintId = useId();
 
   const [collaborators, setCollaborators] = useState<Collaborator[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -51,6 +73,8 @@ export function ShareDialog({
   const [sharing, startSharing] = useTransition();
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
+  const [newRole, setNewRole] = useState<ShareRole>("editor");
+  const [roleChangingId, setRoleChangingId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
 
   const ownerKey = ownerEmail.toLowerCase();
@@ -93,7 +117,7 @@ export function ShareDialog({
     }
     setMessage(null);
     startSharing(async () => {
-      const result = await shareDocumentAction(documentId, recipient);
+      const result = await shareDocumentAction(documentId, recipient, newRole);
       if (!result.ok) {
         setMessage({ tone: "error", text: errorText(result) });
         return;
@@ -101,7 +125,32 @@ export function ShareDialog({
       setCollaborators(result.data);
       setEmail("");
       const person = result.data.find((c) => c.email.toLowerCase() === recipient);
-      setMessage({ tone: "success", text: `${person?.displayName ?? recipient} can now edit this document.` });
+      setMessage({
+        tone: "success",
+        text: `${person?.displayName ?? recipient} can now ${roleAbility(person?.role ?? newRole)} this document.`,
+      });
+    });
+  }
+
+  function changeRole(collaborator: Collaborator, next: ShareRole) {
+    // Not disabled while pending, so keyboard focus stays on the select; extra changes are ignored.
+    if (next === collaborator.role || sharing) return;
+    setMessage(null);
+    setRoleChangingId(collaborator.id);
+    // Optimistic: show the new role at once, roll back if the database refuses.
+    setCollaborators((list) => list?.map((c) => (c.id === collaborator.id ? { ...c, role: next } : c)) ?? list);
+    startSharing(async () => {
+      const result = await updateShareRoleAction(documentId, collaborator.id, next);
+      setRoleChangingId(null);
+      if (!result.ok) {
+        setCollaborators((list) =>
+          list?.map((c) => (c.id === collaborator.id ? { ...c, role: collaborator.role } : c)) ?? list,
+        );
+        setMessage({ tone: "error", text: `Could not change ${collaborator.displayName}'s role. ${errorText(result)}` });
+        return;
+      }
+      setCollaborators(result.data);
+      setMessage({ tone: "success", text: `${collaborator.displayName} is now ${next === "editor" ? "an editor" : "a viewer"}.` });
     });
   }
 
@@ -117,6 +166,8 @@ export function ShareDialog({
       }
       setCollaborators(result.data);
       setMessage({ tone: "success", text: `${collaborator.displayName} no longer has access.` });
+      // The removed row (and its focused button) is gone; keep focus inside the dialog.
+      inputRef.current?.focus();
     });
   }
 
@@ -127,10 +178,11 @@ export function ShareDialog({
         type="button"
         onClick={open}
         aria-haspopup="dialog"
-        className={buttonClass(isOwner ? "primary" : "secondary")}
+        className={buttonClass(isOwner ? "primary" : "secondary", "md", "max-sm:w-9 max-sm:px-0")}
       >
         {isOwner ? <UserPlus aria-hidden className="size-4" /> : <Users aria-hidden className="size-4" />}
-        {isOwner ? "Share" : "Shared"}
+        {/* Icon-only on narrow screens; the text stays as the accessible name. */}
+        <span className="max-sm:sr-only">{isOwner ? "Share" : role === "viewer" ? "Access" : "Shared"}</span>
       </button>
 
       <dialog
@@ -158,7 +210,9 @@ export function ShareDialog({
             </button>
           </div>
           <p id={descId} className="mt-1 text-sm text-ink-muted">
-            Collaborators can view and edit. Only the owner can rename or share.
+            {isOwner
+              ? "Choose what each person can do. Only you can rename, share or delete this document."
+              : "People who can open this document. Only the owner can rename or share it."}
           </p>
 
           {isOwner ? (
@@ -166,7 +220,7 @@ export function ShareDialog({
               <label htmlFor={emailId} className="block text-sm font-medium">
                 Add people by email
               </label>
-              <div className="mt-1.5 flex gap-2">
+              <div className="mt-1.5 flex flex-wrap gap-2 sm:flex-nowrap">
                 <input
                   ref={inputRef}
                   id={emailId}
@@ -176,13 +230,35 @@ export function ShareDialog({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   aria-describedby={message ? messageId : undefined}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 text-sm placeholder:text-ink-faint focus-visible:border-accent"
+                  className="h-9 min-w-0 flex-1 basis-full rounded-md border border-line-strong bg-surface px-3 text-sm placeholder:text-ink-faint focus-visible:border-accent sm:basis-auto"
                 />
+                <select
+                  id={roleId}
+                  aria-label="Role for new collaborator"
+                  aria-describedby={roleHintId}
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as ShareRole)}
+                  className={`${selectClass} flex-1 sm:flex-none`}
+                >
+                  {ROLE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
                 <button type="submit" disabled={sharing} className={buttonClass("primary")}>
-                  {sharing && removingId === null && <Spinner />}
+                  {sharing && removingId === null && roleChangingId === null && <Spinner />}
                   Share
                 </button>
               </div>
+              <p id={roleHintId} className="mt-1.5 text-xs text-ink-muted">
+                {ROLE_OPTIONS.map((o, i) => (
+                  <span key={o.value}>
+                    {i > 0 && " "}
+                    <span className="font-medium text-ink">{o.label}:</span> {o.description.toLowerCase()}.
+                  </span>
+                ))}
+              </p>
               {suggestions.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   <span className="text-xs text-ink-faint">Demo accounts:</span>
@@ -206,7 +282,14 @@ export function ShareDialog({
           ) : (
             <p className="mt-5 flex items-center gap-2 rounded-md bg-sunk px-3 py-2.5 text-sm text-ink-muted">
               <Lock aria-hidden className="size-4 shrink-0 text-ink-faint" />
-              Only the owner can share this document.
+              <span>
+                {role === "viewer"
+                  ? "You can view and export this document."
+                  : role === "editor"
+                    ? "You can view and edit this document."
+                    : "You have access to this document."}{" "}
+                Only the owner manages access.
+              </span>
             </p>
           )}
 
@@ -232,25 +315,44 @@ export function ShareDialog({
               </li>
             )}
             {collaborators?.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 py-2.5">
+              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
                 <Avatar name={c.displayName} className="size-8 text-sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{c.displayName}</p>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="truncate text-sm font-medium">
+                    {c.displayName}
+                    {c.id === currentUserId && <span className="font-normal text-ink-muted"> (you)</span>}
+                  </p>
                   <p className="truncate text-xs text-ink-muted">{c.email}</p>
                 </div>
                 {isOwner ? (
-                  <button
-                    type="button"
-                    onClick={() => remove(c)}
-                    disabled={sharing}
-                    aria-label={`Remove ${c.displayName}`}
-                    className={buttonClass("danger", "sm")}
-                  >
-                    {removingId === c.id && <Spinner />}
-                    Remove
-                  </button>
+                  <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                    {roleChangingId === c.id && <Spinner />}
+                    <select
+                      aria-label={`Role for ${c.email}`}
+                      value={c.role}
+                      aria-busy={roleChangingId === c.id}
+                      onChange={(e) => changeRole(c, e.target.value as ShareRole)}
+                      className={`${selectClass} h-8`}
+                    >
+                      {ROLE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => remove(c)}
+                      disabled={sharing}
+                      aria-label={`Remove ${c.displayName}`}
+                      className={buttonClass("danger", "sm")}
+                    >
+                      {removingId === c.id && <Spinner />}
+                      Remove
+                    </button>
+                  </div>
                 ) : (
-                  <span className="text-xs text-ink-muted">Can edit</span>
+                  <span className="shrink-0 text-xs text-ink-muted">{roleLabel(c.role)}</span>
                 )}
               </li>
             ))}

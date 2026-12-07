@@ -4,7 +4,7 @@ import { Avatar } from "@/components/avatar";
 import { formatAbsolute, formatRelative } from "@/components/relative-time";
 import { DeleteDocumentButton } from "./delete-document-button";
 
-const ROW_GRID = "md:grid md:grid-cols-[minmax(0,1fr)_14rem_9rem_2.5rem] md:items-center md:gap-4";
+const ROW_GRID = "md:grid md:grid-cols-[minmax(0,1fr)_16rem_9rem_2.5rem] md:items-center md:gap-4";
 
 /** Documents as rows: title, ownership, last modified, owner actions. */
 export function DocumentList({ documents }: { documents: DocumentSummary[] }) {
@@ -37,8 +37,18 @@ export function DocumentList({ documents }: { documents: DocumentSummary[] }) {
               ) : (
                 <>
                   <Avatar name={doc.ownerName} />
-                  <span className="truncate" title={doc.ownerEmail}>
+                  <span className="min-w-0 truncate" title={doc.ownerEmail}>
                     Shared by {doc.ownerName}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full border px-1.5 py-px text-xs ${
+                      doc.role === "viewer"
+                        ? "border-line bg-sunk text-ink-muted"
+                        : "border-accent/20 bg-accent-soft text-accent"
+                    }`}
+                  >
+                    <span className="sr-only">, your role: </span>
+                    {doc.role === "viewer" ? "Viewer" : "Editor"}
                   </span>
                 </>
               )}

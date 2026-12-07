@@ -10,7 +10,7 @@ export const WORKSPACE_VIEWS: {
   {
     value: "shared",
     label: "Shared with me",
-    description: "You can view and edit these. Only the owner can rename or share them.",
+    description: "Editors can change the content, viewers can read and export. Only the owner can rename or share.",
   },
 ];
 

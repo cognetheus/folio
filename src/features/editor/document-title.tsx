@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { renameDocumentAction } from "@/features/documents/actions";
+import type { DocumentRole } from "@/features/documents/types";
 
 /** Mirrors TITLE_MAX in @/features/documents/validation (kept local to avoid bundling zod). */
 const TITLE_MAX = 200;
@@ -109,14 +110,20 @@ export function OwnerTitle({ documentId, initialTitle }: OwnerTitleProps) {
   );
 }
 
-/** Read-only title for collaborators. */
-export function SharedTitle({ title, ownerName }: { title: string; ownerName: string }) {
+/** Read-only title for collaborators, with who shared it and what the reader may do. */
+export function SharedTitle({ title, ownerName, role }: { title: string; ownerName: string; role: DocumentRole }) {
+  const ability = role === "viewer" ? "You can view and export" : "Can edit";
   return (
     <div className="min-w-0 flex-1 px-2">
       <h1 className="truncate font-serif text-lg text-ink" title={title}>
         {title}
       </h1>
-      <p className="truncate text-xs text-ink-muted">Shared by {ownerName}</p>
+      <p className="truncate text-xs text-ink-muted" title={`Shared by ${ownerName}. ${ability}.`}>
+        Shared by {ownerName}
+        <span aria-hidden> · </span>
+        <span className="sr-only">. </span>
+        {ability}
+      </p>
     </div>
   );
 }
