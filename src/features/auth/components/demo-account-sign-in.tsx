@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { signInDemoAction, type SignInState } from "@/features/auth/actions";
-import type { DemoUserKey } from "@/features/auth/demo-users";
+import type { DemoUserKey } from "@/features/auth/demo-identities";
 import { Avatar } from "@/components/avatar";
 import { buttonClass } from "@/components/button-styles";
 import { FormMessage } from "@/components/form-message";

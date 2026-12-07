@@ -33,7 +33,6 @@ export function parseTextImport(fileName: string, bytes: Uint8Array): TextImport
   }
   text = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
   // Strip control characters other than tab and newline.
-  // eslint-disable-next-line no-control-regex
   text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
   if (text.trim().length === 0) {
     return { ok: false, error: "The file contains no text." };

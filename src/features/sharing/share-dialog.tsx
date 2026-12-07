@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, useTransition } from "react";
 import { Lock, UserPlus, Users, X } from "lucide-react";
-import { DEMO_USERS } from "@/features/auth/demo-users";
+import { DEMO_IDENTITIES as DEMO_USERS } from "@/features/auth/demo-identities";
 import type { ActionResult, Collaborator } from "@/features/documents/types";
 import {
   listCollaboratorsAction,

@@ -12,7 +12,6 @@ const absolute = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "UTC",
-  timeZoneName: "short",
 });
 
 /** "3 hours ago", "yesterday", "just now". */
@@ -28,5 +27,5 @@ export function formatRelative(iso: string, now: number = Date.now()): string {
 
 /** Full date and time, e.g. "Dec 7, 2026, 9:45 AM UTC". */
 export function formatAbsolute(iso: string): string {
-  return absolute.format(new Date(iso));
+  return `${absolute.format(new Date(iso))} UTC`;
 }
