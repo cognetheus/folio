@@ -1,0 +1,7 @@
+# Minimal Supabase config. `supabase config push` only changes the properties declared here.
+project_id = "folio"
+
+[auth]
+# Folio uses pre-provisioned demo accounts; public self-registration is closed.
+enable_signup = false
+

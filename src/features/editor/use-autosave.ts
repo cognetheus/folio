@@ -1,0 +1,70 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Editor } from "@tiptap/react";
+import { saveDocumentAction } from "@/features/documents/actions";
+import { Autosaver, type SaveStatus } from "./autosave";
+
+interface UseAutosaveArgs {
+  documentId: string;
+  version: number;
+  updatedAt: string;
+  editor: Editor | null;
+}
+
+export interface AutosaveControls {
+  status: SaveStatus;
+  flush: () => void;
+  retry: () => void;
+}
+
+/**
+ * Wires an Autosaver to a Tiptap editor: saves ~800ms after the last edit,
+ * Mod-S flushes immediately, and a beforeunload prompt guards unsaved edits.
+ */
+export function useAutosave({ documentId, version, updatedAt, editor }: UseAutosaveArgs): AutosaveControls {
+  const [saver] = useState(
+    () => new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction }),
+  );
+  const status = useSyncExternalStore(saver.subscribe, saver.getSnapshot, saver.getSnapshot);
+
+  // Listen for content edits. The "update" event only fires for doc-changing
+  // transactions, so the initial content load never schedules a save.
+  useEffect(() => {
+    if (!editor) return;
+    saver.attach(() => (editor.isDestroyed ? null : editor.getJSON()));
+    const onUpdate = () => saver.markDirty();
+    editor.on("update", onUpdate);
+    return () => {
+      editor.off("update", onUpdate);
+    };
+  }, [editor, saver]);
+
+  // Mod-S saves now instead of opening the browser's save dialog.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        saver.flush();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [saver]);
+
+  // Warn before closing or reloading the tab with unsaved edits.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!saver.hasPendingChanges()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [saver]);
+
+  // In-app navigation (e.g. the back link): flush pending edits on unmount.
+  useEffect(() => () => saver.dispose(), [saver]);
+
+  return { status, flush: saver.flush, retry: saver.retry };
+}
