@@ -54,3 +54,12 @@ Real-time editing, comments, history, roles, Markdown/DOCX import, search.
 - Fixed: `Intl.DateTimeFormat` crash (`dateStyle` + `timeZoneName`).
 - Quality suite at 04:28: lint 0 problems, typecheck 0 errors, unit 61 passed, integration 24 passed, `next build` succeeded.
 - Hosted cleanup: deleted leftover manual test document; only seed documents remain.
+
+## Deferred final deliverable (registered 04:31)
+
+Narrated product walkthrough video (Playwright page recording of production, AI narration, FFmpeg merge) to `media/folio-product-walkthrough.mp4`.
+Starts only after the release readiness gate passes: code frozen, all agents finished, tests/typecheck/lint/build green, production deploy verified over HTTPS.
+
+## Pre-release code review (04:31, code-review skill, high)
+
+Findings being addressed: provisioning repair blocked by the demo-credential guard; a lost save response causing a false conflict; stale version after browser Back; expired session shown as a generic error; imports under 512 KB exceeding the JSON size limit; profile email not following auth email changes; trigger robustness; seed matching by title; title truncation splitting surrogate pairs. Accepted: the workspace list is capped at 200 documents (documented).

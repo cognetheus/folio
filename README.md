@@ -371,7 +371,7 @@ folio/
   - A database trigger stops anyone changing a demo account's password or email.
   - Sign-out only ends your own session.
   - Reviewers share the same accounts, so they see each other's documents.
-- **Concurrency:** every save sends the version it was based on. A stale version is rejected, so nothing is silently overwritten. There is no merging; reload to continue.
+- **Concurrency:** every save sends the version it was based on. A stale version is rejected, so nothing is silently overwritten. There is no merging; reload to continue. A retried save whose response was lost is recognized (same content already stored) and is not reported as a conflict. An editor restored from the browser's back/forward cache checks the server version on open and reloads if it is stale.
 - An independent security review was run during development; findings and fixes are in [AI_WORKFLOW.md](AI_WORKFLOW.md). This is a demo-grade deployment, not a production-certified system.
 
 ## File handling
@@ -379,7 +379,7 @@ folio/
 | | |
 | --- | --- |
 | Supported | Plain text `.txt`, UTF-8 (a BOM is accepted) |
-| Maximum size | 512 KB |
+| Maximum size | 512 KB of text. A file made of very many short lines can still be refused if its document JSON would exceed the 1.7 MB content limit. |
 | Behaviour | Creates a new document owned by you and opens it. Blank lines separate paragraphs; single newlines become line breaks. The title comes from the filename. |
 | Validation | Extension, size, non-empty, strict UTF-8 decoding. Checked in the browser for instant feedback and again on the server. |
 | Unsupported | `.md`, `.docx`, `.pdf`, `.html` and other formats are rejected with a clear message |
@@ -393,8 +393,8 @@ Observed results from runs on 2026-12-07:
 | --- | --- | --- |
 | Lint | `npm run lint` | Passed (0 errors, 0 warnings) |
 | Type check | `npm run typecheck` | Passed (0 errors) |
-| Unit tests | `npm run test:unit` | 61 passed (3 files) |
-| Authorization integration tests (hosted Supabase, real sessions) | `npm run test:integration` | 24 passed |
+| Unit tests | `npm run test:unit` | 67 passed (4 files) |
+| Authorization integration tests (hosted Supabase, real sessions) | `npm run test:integration` | 25 passed |
 | Production build | `npm run build` | Compiled successfully (routes `/`, `/login`, `/documents/[id]`, `/api/health`; proxy) |
 | Browser journey, local dev | `npm run test:e2e` | 4/4 passed |
 | Browser journey, Docker (fresh volume, port 3300) | `E2E_BASE_URL=http://localhost:3300 npm run test:e2e` | 4/4 passed |
@@ -467,7 +467,8 @@ Full log with evidence: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 | Links are disabled in the editor | Intentional | No link UI yet; this also keeps link attributes out of stored content |
 | Demo accounts are shared by all reviewers | Infrastructure | Public demo, no sign-up |
 | Sharing reveals whether an email belongs to a Folio user | Known minor issue | Acceptable with public demo accounts; production would use a uniform response and rate limiting |
-| If a save's response is lost in transit, the retry reports a conflict against your own write | Known edge case | Reload shows the saved content |
+| The workspace lists the 200 most recently updated documents | Known | No pagination yet; far above demo usage |
+| Re-running provisioning matches seed documents by title | Known minor issue | If Alice renames a seed document, a re-run seeds it again |
 | Nested content is validated in the app layer; the database checks only the top-level shape and size | Known | Content written directly through the API is refused by the editor rather than rendered |
 | Choosing a file in the first moment after the page loads, before scripts finish loading, can be ignored | Minor | Seen only in automated tests that act immediately; reselect the file |
 | Walkthrough video not yet recorded | In progress | Human action |
