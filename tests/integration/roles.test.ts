@@ -335,7 +335,13 @@ describe.skipIf(!configured)("share roles and content validation (hosted Supabas
 
   const INVALID: Array<[string, unknown]> = [
     ["unknown node type", { type: "doc", content: [{ type: "image", attrs: { src: "https://example.com/x.png" } }] }],
-    ["unknown mark", textWithMarks([{ type: "highlight" }])],
+    ["unknown mark", textWithMarks([{ type: "subscript" }])],
+    ["off-palette highlight colour", textWithMarks([{ type: "highlight", attrs: { color: "#123456" } }])],
+    ["unlisted font family", textWithMarks([{ type: "textStyle", attrs: { fontFamily: "Comic Sans MS", fontSize: null, color: null } }])],
+    ["unlisted font size", textWithMarks([{ type: "textStyle", attrs: { fontFamily: null, fontSize: "13px", color: null } }])],
+    ["text colour as a CSS expression", textWithMarks([{ type: "textStyle", attrs: { fontFamily: null, fontSize: null, color: "red; background:url(x)" } }])],
+    ["link opening in the same tab", textWithMarks([{ type: "link", attrs: { href: "https://example.com", target: "_self", rel: null, class: null } }])],
+    ["unsupported text alignment", { type: "doc", content: [{ type: "paragraph", attrs: { textAlign: "start" }, content: [{ type: "text", text: "x" }] }] }],
     ["javascript: link href", textWithMarks([{ type: "link", attrs: { href: "javascript:alert(1)" } }])],
     ["data: link href", textWithMarks([{ type: "link", attrs: { href: "data:text/html,<script>alert(1)</script>" } }])],
     ["link with an onclick attribute", textWithMarks([{ type: "link", attrs: { href: "https://example.com", onclick: "x()" } }])],
@@ -381,6 +387,43 @@ describe.skipIf(!configured)("share roles and content validation (hosted Supabas
     expect(error).toBeNull();
     expect((data as DocRow).version).toBe(before.version + 1);
     expect((await readAsAlice()).content).toEqual(VALID_RICH);
+  });
+
+  it("allowlisted formatting (font, size, colour, highlight, alignment, strike, safe link) is accepted", async () => {
+    const formatted = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { textAlign: "center" },
+          content: [
+            {
+              type: "text",
+              text: "styled",
+              marks: [
+                { type: "textStyle", attrs: { fontFamily: "Georgia, serif", fontSize: "18px", color: "#1d4ed8" } },
+                { type: "highlight", attrs: { color: "#fef08a" } },
+                { type: "strike" },
+              ],
+            },
+            {
+              type: "text",
+              text: " link",
+              marks: [{ type: "link", attrs: { href: "https://example.com", target: "_blank", rel: "noopener noreferrer nofollow", class: null } }],
+            },
+          ],
+        },
+        { type: "heading", attrs: { level: 2, textAlign: "right" }, content: [{ type: "text", text: "Aligned heading" }] },
+      ],
+    };
+    const before = await readAsAlice();
+    const { error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: formatted,
+      p_expected_version: before.version,
+    });
+    expect(error).toBeNull();
+    expect((await readAsAlice()).content).toEqual(formatted);
   });
 
   it("moderately deep content within the limit is accepted", async () => {
