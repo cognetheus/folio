@@ -306,6 +306,28 @@ describe.skipIf(!configured)("document authorization (hosted Supabase, publishab
     expect(final.version).toBe(afterBob.version);
   });
 
+  it("T15b a retried save whose response was lost succeeds without a false conflict", async () => {
+    const before = await readAsAlice();
+    const content = paragraphDoc(`Retried save ${Date.now()}`);
+    const first = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: content,
+      p_expected_version: before.version,
+    });
+    expect(first.error).toBeNull();
+    // Same payload and the same (now stale) version: the write already landed, so it is not a conflict.
+    const retry = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: content,
+      p_expected_version: before.version,
+    });
+    expect(retry.error).toBeNull();
+    expect((retry.data as DocRow).version).toBe(before.version + 1);
+    const final = await readAsAlice();
+    expect(final.version).toBe(before.version + 1);
+    expect(final.content).toEqual(content);
+  });
+
   it("T16 revoking Bob removes his read and write access", async () => {
     await ensureSharedWithBob();
     const { data: v } = await bob.from("documents").select("version").eq("id", docId).single();
