@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FileCog, RectangleHorizontal, RectangleVertical } from "lucide-react";
 import clsx from "clsx";
 import { buttonClass } from "@/components/button-styles";
+import { Select } from "@/components/select";
 import {
   BORDER_COLORS,
   BORDER_STYLES,
@@ -51,10 +52,15 @@ export type PageSetupDialogProps = {
 
 /**
  * Page setup on the native modal <dialog> (focus trap, inert background, Escape = cancel).
- * Size uses a styled native select: a portalled Radix select renders behind the dialog's top layer.
+ * The dropdowns render their lists inside the dialog: a list portalled to <body> would sit behind its top layer.
  */
 export function PageSetupDialog({ open, settings, onApply, onCancel }: PageSetupDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
+  const attachDialog = useCallback((el: HTMLDialogElement | null) => {
+    dialogRef.current = el;
+    setDialogEl(el);
+  }, []);
   const titleId = useId();
   const [draft, setDraft] = useState<PageSettings>(settings);
   const [marginText, setMarginText] = useState<Record<Side, string>>(() => marginStrings(settings));
@@ -120,7 +126,7 @@ export function PageSetupDialog({ open, settings, onApply, onCancel }: PageSetup
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={attachDialog}
       aria-labelledby={titleId}
       className="m-auto w-[min(44rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40"
     >
@@ -139,20 +145,20 @@ export function PageSetupDialog({ open, settings, onApply, onCancel }: PageSetup
           <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
             <div className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 text-sm">
-                  <span className="font-medium">Page size</span>
-                  <select
-                    className={fieldClass}
+                <div className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium" aria-hidden>Page size</span>
+                  <Select
+                    container={dialogEl}
+                    ariaLabel="Page size"
                     value={draft.size}
-                    onChange={(e) => update({ size: e.target.value as PageSettings["size"] })}
-                  >
-                    {PAGE_SIZE_KEYS.map((key) => (
-                      <option key={key} value={key}>
-                        {PAGE_SIZES[key].label} ({PAGE_SIZES[key].description})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onValueChange={(value) => update({ size: value as PageSettings["size"] })}
+                    options={PAGE_SIZE_KEYS.map((key) => ({
+                      value: key,
+                      label: PAGE_SIZES[key].label,
+                      description: PAGE_SIZES[key].description,
+                    }))}
+                  />
+                </div>
                 <div className="flex flex-col gap-1 text-sm">
                   <span className="font-medium" aria-hidden="true">
                     Orientation
@@ -231,20 +237,19 @@ export function PageSetupDialog({ open, settings, onApply, onCancel }: PageSetup
 
               <fieldset className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                 <legend className="mb-1 font-medium">Border</legend>
-                <label className="flex flex-col gap-1">
-                  <span>Style</span>
-                  <select
-                    className={fieldClass}
+                <div className="flex flex-col gap-1">
+                  <span aria-hidden>Style</span>
+                  <Select
+                    container={dialogEl}
+                    ariaLabel="Border style"
                     value={draft.border.style}
-                    onChange={(e) => updateBorder({ style: e.target.value as PageSettings["border"]["style"] })}
-                  >
-                    {BORDER_STYLES.map((s) => (
-                      <option key={s} value={s}>
-                        {s === "none" ? "None" : s[0].toUpperCase() + s.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onValueChange={(value) => updateBorder({ style: value as PageSettings["border"]["style"] })}
+                    options={BORDER_STYLES.map((style) => ({
+                      value: style,
+                      label: style === "none" ? "None" : style[0].toUpperCase() + style.slice(1),
+                    }))}
+                  />
+                </div>
                 <label className="flex flex-col gap-1">
                   <span>Width (px)</span>
                   <input

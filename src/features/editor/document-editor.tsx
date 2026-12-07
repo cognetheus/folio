@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { ArrowLeft, Eye } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { documentExtensions } from "./extensions";
 import { Placeholder } from "@tiptap/extensions";
@@ -12,6 +14,10 @@ import { EditorToolbar } from "./editor-toolbar";
 import { OwnerTitle, SharedTitle } from "./document-title";
 import { ConflictBanner, SaveStatus } from "./save-status";
 import { useAutosave } from "./use-autosave";
+import type { PageSettings } from "@/features/documents/page-settings";
+import { PageCanvas } from "./page-setup/page-canvas";
+import { PageSetupButton } from "./page-setup/page-setup-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 interface DocumentEditorProps {
   document: DocumentRecord;
@@ -32,7 +38,7 @@ export function DocumentEditor({ document: doc, viewer }: DocumentEditorProps) {
     shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: {
-        class: "folio-prose min-h-[60vh]",
+        class: "folio-prose min-h-[60vh] outline-none",
         "aria-label": "Document content",
         "aria-multiline": "true",
         "aria-readonly": readOnly ? "true" : "false",
@@ -42,13 +48,51 @@ export function DocumentEditor({ document: doc, viewer }: DocumentEditorProps) {
     },
   });
 
-  const { status, retry } = useAutosave({
+  // Focus the editor once on open so typing goes straight into the document. Viewers, touch
+  // devices (no surprise keyboard) and anything the user already focused are left alone.
+  const autofocused = useRef(false);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || readOnly || autofocused.current) return;
+    autofocused.current = true;
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    const active = window.document.activeElement;
+    if (active && active !== window.document.body) return;
+    editor.commands.focus(editor.isEmpty ? "start" : "end");
+  }, [editor, readOnly]);
+
+  // The whole page is a writing surface: clicking empty space below the content continues writing at the end.
+  const onCanvasMouseDown = (event: MouseEvent<HTMLElement>) => {
+    if (readOnly || !editor || editor.isDestroyed) return;
+    if (event.target instanceof Element && event.target.closest(".ProseMirror")) return;
+    event.preventDefault();
+    editor.commands.focus("end");
+  };
+
+  // Page settings live in state so the dialog keeps a stable value; they save with the content.
+  const [pageSettings, setPageSettingsState] = useState<PageSettings>(doc.pageSettings);
+  const { status, retry, setPageSettings, hasUnsavedWork } = useAutosave({
     documentId: doc.id,
     version: doc.version,
     updatedAt: doc.updatedAt,
     editor,
     enabled: !readOnly,
+    pageSettings: doc.pageSettings,
   });
+  const applyPageSettings = (settings: PageSettings) => {
+    setPageSettingsState(settings);
+    setPageSettings(settings);
+  };
+  const saveRefused = status.kind === "conflict" || status.kind === "forbidden" || status.kind === "error";
+
+  // Leaving with edits the server refused would discard them silently (beforeunload covers only tab close
+  // and reload), so in-app navigation back to the list asks first.
+  const router = useRouter();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const onBackClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (readOnly || !saveRefused || !hasUnsavedWork()) return;
+    event.preventDefault();
+    setConfirmLeave(true);
+  };
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper">
@@ -56,6 +100,7 @@ export function DocumentEditor({ document: doc, viewer }: DocumentEditorProps) {
         <div className="flex items-center gap-2 px-3 pb-1 pt-2.5 sm:gap-3 sm:px-4">
           <Link
             href="/"
+            onClick={onBackClick}
             aria-label="Back to documents"
             title="Back to documents"
             className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-sunk hover:text-ink"
@@ -80,7 +125,14 @@ export function DocumentEditor({ document: doc, viewer }: DocumentEditorProps) {
           )}
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <ExportMenu editor={editor} title={doc.title} />
+            {!readOnly && (
+              <PageSetupButton
+                settings={pageSettings}
+                onChange={applyPageSettings}
+                disabled={status.kind === "conflict" || status.kind === "forbidden"}
+              />
+            )}
+            <ExportMenu editor={editor} title={doc.title} pageSettings={pageSettings} />
             <ShareDialog
               documentId={doc.id}
               isOwner={doc.isOwner}
@@ -104,13 +156,29 @@ export function DocumentEditor({ document: doc, viewer }: DocumentEditorProps) {
         )}
       </header>
 
-      <main className="flex-1 px-0 py-0 sm:px-6 sm:py-10">
-        <article
-          className="mx-auto w-full max-w-[816px] border-line bg-surface px-5 py-8 shadow-page sm:rounded-sm sm:border sm:px-12 sm:py-12 lg:px-16 lg:py-14"
+      <main className="flex-1 px-0 py-0 sm:px-6 sm:py-10" onMouseDown={onCanvasMouseDown}>
+        {/* Real page size on larger screens; on phones the page reflows to the screen width. */}
+        <PageCanvas
+          settings={pageSettings}
+          className={`max-sm:min-h-0! max-sm:w-full! max-sm:px-5! max-sm:py-8! max-sm:shadow-none! max-sm:ring-0! sm:rounded-sm ${readOnly ? "" : "cursor-text"}`}
         >
           {editor ? <EditorContent editor={editor} /> : <EditorSkeleton />}
-        </article>
+        </PageCanvas>
       </main>
+
+      <ConfirmDialog
+        open={confirmLeave}
+        title="Leave without saving?"
+        description="Your latest edits were not saved. Copy or download them first if you want to keep them."
+        confirmLabel="Leave without saving"
+        cancelLabel="Stay"
+        destructive
+        onConfirm={() => {
+          setConfirmLeave(false);
+          router.push("/");
+        }}
+        onCancel={() => setConfirmLeave(false)}
+      />
     </div>
   );
 }

@@ -35,6 +35,8 @@ export interface AutosaveControls {
   retry: () => void;
   /** Marks the document dirty with new page settings; saved with the content on the normal debounce. */
   setPageSettings: (settings: PageSettings) => void;
+  /** True while edits exist that are not stored yet (dirty, in flight, or refused by the server). */
+  hasUnsavedWork: () => boolean;
 }
 
 /**
@@ -117,5 +119,11 @@ export function useAutosave({
   // In-app navigation (e.g. the back link): flush pending edits on unmount.
   useEffect(() => () => saver.dispose(), [saver]);
 
-  return { status, flush: saver.flush, retry: saver.retry, setPageSettings: saver.setPageSettings };
+  return {
+    status,
+    flush: saver.flush,
+    retry: saver.retry,
+    setPageSettings: saver.setPageSettings,
+    hasUnsavedWork: () => saver.hasPendingChanges(),
+  };
 }
