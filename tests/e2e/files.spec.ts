@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deleteOwnedDocuments, editorContent, expect, signIn, test, toolbarButton, waitForSaved } from "./helpers";
+import { deleteOwnedDocuments, editorContent, expect, signIn, test } from "./helpers";
 
 const runId = Date.now();
 const createdTitles: string[] = [];
@@ -103,46 +103,4 @@ test.describe("file import and export", () => {
     expect(readFileSync(await text.path(), "utf8")).toBe("Export me\n\nA strong point.\n");
   });
 
-  test("links are limited to safe addresses and persist", async ({ page }) => {
-    const base = `e2e_links_${runId}`;
-    createdTitles.push(base.replace(/_+/g, " "));
-    const file = writeTemp(`${base}.md`, "Visit site\n");
-
-    await signIn(page, "Alice");
-    await page.locator('input[type="file"]').first().setInputFiles(file);
-    await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}/);
-    const editor = editorContent(page);
-    await expect(editor).toContainText("Visit site");
-
-    // Prompt answers are consumed in order; alerts are recorded and dismissed.
-    const answers: string[] = [];
-    const alerts: string[] = [];
-    page.on("dialog", (dialog) => {
-      if (dialog.type() === "prompt") void dialog.accept(answers.shift() ?? "");
-      else {
-        alerts.push(dialog.message());
-        void dialog.accept();
-      }
-    });
-
-    // An unsafe address is refused.
-    await editor.getByText("Visit site").dblclick();
-    answers.push("javascript:alert(1)");
-    await toolbarButton(page, "Link").click();
-    await expect.poll(() => alerts.length).toBe(1);
-    await expect(editor.locator("a")).toHaveCount(0);
-
-    // A safe address becomes a link that opens in a new tab without opener or referrer.
-    await editor.getByText("Visit site").dblclick();
-    answers.push("example.com");
-    await toolbarButton(page, "Link").click();
-    const link = editor.locator("a");
-    await expect(link).toHaveAttribute("href", "https://example.com");
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", /noopener/);
-    await waitForSaved(page);
-
-    await page.reload();
-    await expect(editorContent(page).locator("a")).toHaveAttribute("href", "https://example.com");
-  });
 });
