@@ -69,6 +69,16 @@ export async function saveDocumentAction(
   return { ok: true, data: { version: doc.version, updatedAt: doc.updated_at } };
 }
 
+/** Current version of a document the caller can read; used to detect a stale cached editor page. */
+export async function getDocumentVersionAction(documentId: string): Promise<ActionResult<{ version: number }>> {
+  if (!documentIdSchema.safeParse(documentId).success) return invalid("not_found", "Invalid document id.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("documents").select("version").eq("id", documentId).maybeSingle();
+  if (error) return { ok: false, ...mapDbError(error) };
+  if (!data) return invalid("not_found", "This document does not exist or you do not have access to it.");
+  return { ok: true, data: { version: (data as { version: number }).version } };
+}
+
 export async function deleteDocumentAction(documentId: string): Promise<ActionResult<null>> {
   if (!documentIdSchema.safeParse(documentId).success) return invalid("not_found", "Invalid document id.");
   const supabase = await createClient();

@@ -95,6 +95,11 @@ export class Autosaver {
   }
 
   /** True when leaving the page would lose edits. */
+  /** The version this editor last loaded or saved. */
+  currentVersion(): number {
+    return this.version;
+  }
+
   hasPendingChanges(): boolean {
     return this.dirty || this.inFlight;
   }

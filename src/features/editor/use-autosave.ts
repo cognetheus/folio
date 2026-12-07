@@ -3,7 +3,7 @@
 import type { JSONContent } from "@/features/documents/types";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Editor } from "@tiptap/react";
-import { saveDocumentAction } from "@/features/documents/actions";
+import { getDocumentVersionAction, saveDocumentAction } from "@/features/documents/actions";
 import { Autosaver, type SaveStatus } from "./autosave";
 
 interface UseAutosaveArgs {
@@ -65,6 +65,21 @@ export function useAutosave({ documentId, version, updatedAt, editor }: UseAutos
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saver]);
+
+  // Browser back/forward can restore a cached page holding an older version. If the server has moved on
+  // and nothing was typed here yet, reload so the editor starts from the latest content.
+  useEffect(() => {
+    let cancelled = false;
+    void getDocumentVersionAction(documentId).then((result) => {
+      if (cancelled || !result.ok) return;
+      if (result.data.version > saver.currentVersion() && !saver.hasPendingChanges()) {
+        window.location.reload();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId, saver]);
 
   // In-app navigation (e.g. the back link): flush pending edits on unmount.
   useEffect(() => () => saver.dispose(), [saver]);
