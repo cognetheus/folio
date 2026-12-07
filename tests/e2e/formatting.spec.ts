@@ -14,16 +14,18 @@ test("formatting toolbar", async ({ page }) => {
   await page.keyboard.type("Hello formatted world");
   await page.keyboard.press("ControlOrMeta+a");
   const tb = page.getByRole("toolbar", { name: "Formatting" });
-  await tb.getByRole("combobox", { name: "Font", exact: true }).selectOption({ label: "Georgia" });
-  await tb.getByRole("combobox", { name: "Font size" }).selectOption({ label: "24" });
+  await tb.getByRole("combobox", { name: "Font", exact: true }).click();
+  await page.getByRole("option", { name: "Georgia" }).click();
+  await tb.getByRole("combobox", { name: "Font size" }).click();
+  await page.getByRole("option", { name: "24", exact: true }).click();
   await tb.getByRole("button", { name: "Text color" }).click();
   await page.getByRole("button", { name: "Blue" }).click();
   await tb.getByRole("button", { name: "Highlight color" }).click();
   await page.getByRole("button", { name: "Yellow" }).click();
   await tb.getByRole("button", { name: "Align center" }).click();
   await tb.getByRole("button", { name: "Strikethrough" }).click();
-  await expect(tb.getByRole("combobox", { name: "Font", exact: true })).toHaveValue("Georgia, serif");
-  await expect(tb.getByRole("combobox", { name: "Font size" })).toHaveValue("24px");
+  await expect(tb.getByRole("combobox", { name: "Font", exact: true })).toHaveText("Georgia");
+  await expect(tb.getByRole("combobox", { name: "Font size" })).toHaveText("24");
   await expect(tb.getByRole("button", { name: "Align center" })).toHaveAttribute("aria-pressed", "true");
   // Link with Ctrl+K on selection
   await editor.click(); await page.keyboard.press("ControlOrMeta+a");

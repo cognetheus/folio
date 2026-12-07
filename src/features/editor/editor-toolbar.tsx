@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { useIsApplePlatform } from "./use-client-env";
+import { Select } from "@/components/select";
 import { ColorPicker } from "./formatting/color-picker";
 import { LinkControl } from "./formatting/link-control";
 import {
@@ -156,15 +157,19 @@ const ALIGN_ICONS: Record<TextAlign, ReactNode> = {
 
 const ALIGN_KEYS: Record<TextAlign, string> = { left: "L", center: "E", right: "R", justify: "J" };
 
-const selectClass =
-  "h-8 shrink-0 rounded-md border border-transparent bg-transparent pl-2 pr-1 text-sm text-ink hover:bg-sunk disabled:text-ink-faint disabled:hover:bg-transparent";
-
 export function EditorToolbar({ editor }: { editor: Editor | null }) {
   const apple = useIsApplePlatform();
   const state = useEditorState({ editor, selector: ({ editor }) => readState(editor) }) ?? DISABLED_STATE;
 
   const run = (fn: (editor: Editor) => void) => {
     if (editor && !editor.isDestroyed) fn(editor);
+  };
+
+  // Radix returns focus to its trigger on close; send it back to the editor instead.
+  // ProseMirror keeps its selection while blurred, so focus() restores it.
+  const refocus = (event: Event) => {
+    event.preventDefault();
+    run((ed) => ed.commands.focus());
   };
 
   const onBlockChange = (value: string) =>
@@ -224,55 +229,49 @@ export function EditorToolbar({ editor }: { editor: Editor | null }) {
       <Divider />
 
       <Group>
-        <select
-          aria-label="Text style"
+        <Select
+          ariaLabel="Text style"
           title={blockTitle}
+          size="sm"
           value={state.blockType}
           disabled={!state.canSetBlock}
-          onChange={(event) => onBlockChange(event.target.value)}
-          className={selectClass}
-        >
-          <option value="paragraph">Paragraph</option>
-          <option value="h1">Heading 1</option>
-          <option value="h2">Heading 2</option>
-          <option value="h3">Heading 3</option>
-          {state.blockType === "other" && (
-            <option value="other" disabled>
-              Other
-            </option>
-          )}
-        </select>
-        <select
-          aria-label="Font"
+          onValueChange={onBlockChange}
+          onCloseAutoFocus={refocus}
+          className="w-[7.5rem]"
+          options={[
+            { value: "paragraph", label: "Paragraph" },
+            { value: "h1", label: "Heading 1" },
+            { value: "h2", label: "Heading 2" },
+            { value: "h3", label: "Heading 3" },
+            ...(state.blockType === "other" ? [{ value: "other", label: "Other", disabled: true }] : []),
+          ]}
+        />
+        <Select
+          ariaLabel="Font"
           title="Font"
+          size="sm"
           value={state.fontFamily}
           disabled={!state.editable}
-          onChange={(event) => onFontChange(event.target.value)}
-          className={clsx(selectClass, "w-[8.5rem]")}
-          style={state.fontFamily ? { fontFamily: state.fontFamily } : undefined}
-        >
-          <option value="">Default font</option>
-          {FONT_FAMILIES.map((font) => (
-            <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
-              {font.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Font size"
+          onValueChange={onFontChange}
+          onCloseAutoFocus={refocus}
+          className="w-[8.5rem]"
+          triggerStyle={state.fontFamily ? { fontFamily: state.fontFamily } : undefined}
+          options={[
+            { value: "", label: "Default font" },
+            ...FONT_FAMILIES.map((font) => ({ value: font.value, label: font.label, style: { fontFamily: font.value } })),
+          ]}
+        />
+        <Select
+          ariaLabel="Font size"
           title="Font size"
+          size="sm"
           value={state.fontSize}
           disabled={!state.editable}
-          onChange={(event) => onSizeChange(event.target.value)}
-          className={clsx(selectClass, "w-[4.75rem] tabular-nums")}
-        >
-          <option value="">Size</option>
-          {FONT_SIZES.map((size) => (
-            <option key={size} value={`${size}px`}>
-              {size}
-            </option>
-          ))}
-        </select>
+          onValueChange={onSizeChange}
+          onCloseAutoFocus={refocus}
+          className="w-[4.75rem] tabular-nums"
+          options={[{ value: "", label: "Size" }, ...FONT_SIZES.map((size) => ({ value: `${size}px`, label: String(size) }))]}
+        />
       </Group>
 
       <Divider />

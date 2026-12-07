@@ -348,7 +348,8 @@ async function record() {
     const roleSelect = dialog.getByRole("combobox", { name: /new collaborator/i });
     if (await roleSelect.count()) {
       await moveTo(roleSelect);
-      await roleSelect.selectOption(role);
+      await click(roleSelect);
+      await click(page.getByRole("option", { name: new RegExp(`^${role}`, "i") }).first());
       await pause(500);
     }
     await click(dialog.getByRole("button", { name: "Share", exact: true }));
@@ -387,7 +388,10 @@ async function record() {
       await type("Product planning");
       const h1 = page.getByRole("button", { name: "Heading 1", exact: true });
       if (await h1.count()) await click(h1.first());
-      else await page.getByRole("combobox", { name: "Text style" }).selectOption({ label: "Heading 1" });
+      else {
+        await click(page.getByRole("combobox", { name: "Text style" }));
+        await click(page.getByRole("option", { name: "Heading 1" }));
+      }
       await page.keyboard.press("End");
       await page.keyboard.press("Enter");
       await click(tool("Bold"));

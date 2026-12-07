@@ -86,7 +86,8 @@ export async function applyHeading1(page: Page) {
   if (await button.count()) {
     await button.first().click();
   } else {
-    await page.getByRole("combobox", { name: "Text style" }).selectOption({ label: "Heading 1" });
+    await page.getByRole("combobox", { name: "Text style" }).click();
+    await page.getByRole("option", { name: "Heading 1" }).click();
   }
 }
 

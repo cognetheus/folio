@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { Select } from "@/components/select";
+import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { Lock, UserPlus, Users, X } from "lucide-react";
 import { DEMO_IDENTITIES as DEMO_USERS } from "@/features/auth/demo-identities";
 import type { ActionResult, Collaborator, DocumentRole, ShareRole } from "@/features/documents/types";
@@ -26,9 +27,6 @@ const ROLE_OPTIONS: { value: ShareRole; label: string; description: string }[] =
 
 const roleLabel = (role: ShareRole) => (role === "viewer" ? "Viewer" : "Editor");
 const roleAbility = (role: ShareRole) => (role === "viewer" ? "view" : "edit");
-
-const selectClass =
-  "h-9 shrink-0 rounded-md border border-line-strong bg-surface px-2 text-sm text-ink focus-visible:border-accent disabled:opacity-60";
 
 function errorText(result: Extract<ActionResult<unknown>, { ok: false }>): string {
   if (result.code === "forbidden") return "Only the owner can share this document.";
@@ -60,13 +58,18 @@ export function ShareDialog({
   role?: DocumentRole;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // The role lists render inside the dialog; a modal dialog would cover a list portalled to <body>.
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
+  const attachDialog = useCallback((el: HTMLDialogElement | null) => {
+    dialogRef.current = el;
+    setDialogEl(el);
+  }, []);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const descId = useId();
   const emailId = useId();
   const messageId = useId();
-  const roleId = useId();
   const roleHintId = useId();
 
   const [collaborators, setCollaborators] = useState<Collaborator[] | null>(null);
@@ -203,7 +206,7 @@ export function ShareDialog({
       </button>
 
       <dialog
-        ref={dialogRef}
+        ref={attachDialog}
         aria-labelledby={titleId}
         aria-describedby={descId}
         onClose={() => triggerRef.current?.focus()}
@@ -249,20 +252,14 @@ export function ShareDialog({
                   aria-describedby={message ? messageId : undefined}
                   className="h-9 min-w-0 flex-1 basis-full rounded-md border border-line-strong bg-surface px-3 text-sm placeholder:text-ink-faint focus-visible:border-accent sm:basis-auto"
                 />
-                <select
-                  id={roleId}
-                  aria-label="Role for new collaborator"
-                  aria-describedby={roleHintId}
+                <Select
+                  container={dialogEl}
+                  ariaLabel="Role for new collaborator"
                   value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as ShareRole)}
-                  className={`${selectClass} flex-1 sm:flex-none`}
-                >
-                  {ROLE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(value) => setNewRole(value as ShareRole)}
+                  className="flex-1 sm:w-28 sm:flex-none"
+                  options={ROLE_OPTIONS.map((o) => ({ value: o.value, label: o.label, description: o.description }))}
+                />
                 <button type="submit" disabled={sharing} className={buttonClass("primary")}>
                   {sharing && removingId === null && roleChangingId === null && <Spinner />}
                   Share
@@ -344,19 +341,16 @@ export function ShareDialog({
                 {isOwner ? (
                   <div className="ml-auto flex shrink-0 items-center gap-1.5">
                     {roleChangingId === c.id && <Spinner />}
-                    <select
-                      aria-label={`Role for ${c.email}`}
+                    <Select
+                      container={dialogEl}
+                      ariaLabel={`Role for ${c.email}`}
+                      size="sm"
                       value={c.role}
-                      aria-busy={roleChangingId === c.id}
-                      onChange={(e) => changeRole(c, e.target.value as ShareRole)}
-                      className={`${selectClass} h-8`}
-                    >
-                      {ROLE_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                      disabled={roleChangingId === c.id}
+                      onValueChange={(value) => changeRole(c, value as ShareRole)}
+                      className="w-24 border-line"
+                      options={ROLE_OPTIONS.map((o) => ({ value: o.value, label: o.label, description: o.description }))}
+                    />
                     <button
                       type="button"
                       onClick={() => {
