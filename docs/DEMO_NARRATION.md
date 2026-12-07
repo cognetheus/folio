@@ -16,11 +16,11 @@ Reviewers sign in with one click, using public demo accounts backed by real Supa
 
 ## editor
 
-Alice creates a new document and names it Folio, Product Planning Demo. The Tiptap editor supports headings, bold, italic and underline, lists, text colour and safe links, inserted from an in-app dialog. Changes save automatically, and the header moves from saving to saved. After a refresh, everything returns exactly as written, because the document is stored as structured JSON that is validated on the server and again inside the database.
+Alice creates a new document and names it Folio, Product Planning Demo. The Tiptap editor supports headings, bold, italic and underline, lists, text colour and safe links, inserted from an in-app dialog. Page setup switches the page to landscape, with real page dimensions, margins and an optional border, saved with the document so every collaborator sees the same layout. Changes save automatically, and the header moves from saving to saved. After a refresh, everything returns exactly as written, because the document is stored as structured JSON that is validated on the server and again inside the database.
 
 ## files
 
-Next, file handling. Alice imports a Markdown file of team meeting notes, and then a Word document. Headings, emphasis, lists and safe links become an editable Folio document, while raw HTML, scripts and images never reach the editor. Plain text works too, and any document can be exported back to Markdown or plain text.
+Next, file handling. Alice imports a Markdown file of team meeting notes, and then a Word document. Headings, emphasis, lists and safe links become an editable Folio document, while raw HTML, scripts and images never reach the editor. Plain text works too, and any document can be exported as plain text, Markdown or a Word file that keeps its page size and orientation, or printed to PDF.
 
 ## sharing
 

@@ -438,6 +438,18 @@ async function record() {
         await click(dialog.getByRole("button", { name: "Apply" }));
         await expectVisible(editor().getByRole("link", { name: "Release checklist" }), "link inserted");
       }
+      // Page setup: landscape changes the real page dimensions and saves with the document.
+      {
+        await click(page.getByRole("button", { name: "Page setup" }));
+        const setup = page.getByRole("dialog", { name: "Page setup" });
+        await setup.waitFor();
+        await pause(600);
+        await click(setup.getByRole("radio", { name: "Landscape" }));
+        await pause(900);
+        await click(setup.getByRole("button", { name: "Apply" }));
+        await expectVisible(page.locator("[data-testid='page-canvas'][data-orientation='landscape']"), "landscape applied");
+        await pause(800);
+      }
       await waitForSaved();
       await pause(1200);
       await page.reload();
@@ -486,7 +498,7 @@ async function record() {
       const exportButton = visible(page.getByRole("button", { name: /export|download/i }));
       if (await exportButton.count()) {
         await click(exportButton);
-        await pause(1500);
+        await pause(2600);
         await page.keyboard.press("Escape");
       }
     });
