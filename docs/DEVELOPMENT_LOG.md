@@ -72,3 +72,11 @@ Findings being addressed: provisioning repair blocked by the demo-credential gua
 - 04:40 Netlify production deploy of the fixes (clean worktree).
 - 04:43 Docker `folio-verify`: init applied the new migration on the existing volume (needed `--force-recreate init app`; documented). e2e 4/4 on Docker; e2e 4/4 on https://folio.cognetheus.dev.
 
+## Walkthrough video (04:46–05:03)
+
+- Release gate passed at 04:45: review fixes deployed, unit 67, integration 25, lint and typecheck clean, e2e 4/4 on production and Docker.
+- Kokoro needs Python 3.11 (3.13 has no wheel); installed in a scratch virtualenv. A dry run with macOS `say` verified the recorder end to end.
+- Final take: Kokoro `am_michael`, 231 s of narration; Playwright recording of production; FFmpeg merge. The output was trimmed because Playwright left a 30 s frozen tail.
+- Output: 4:02, 1920x1080, H.264/AAC, about 7 MB. Frames at the chapter boundaries checked for sync. The documents created during recording were deleted (2 per take).
+- The video is not committed (`/media` is ignored); it is copied to `submission/media/` and the human's Desktop. Not uploaded anywhere.
+

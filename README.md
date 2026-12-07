@@ -79,7 +79,7 @@ Folio is a lightweight collaborative document workspace built for the **Ajaia Fu
 | Live application: https://folio.cognetheus.dev | **Verified.** HTTPS (Let's Encrypt), full browser test suite passing |
 | Fallback deployment: https://folio-cognetheus.netlify.app | **Verified.** Same Netlify site |
 | GitHub repository: https://github.com/cognetheus/folio | **Verified** |
-| Walkthrough video | **Pending.** Recording is a human action; see [WALKTHROUGH.txt](WALKTHROUGH.txt) and [the script](docs/WALKTHROUGH_SCRIPT.md) |
+| Walkthrough video | Recorded: 4 min 02 s with AI-generated narration (synthetic voice), in the submission package as `media/folio-product-walkthrough.mp4`. Hosted link pending upload; see [WALKTHROUGH.txt](WALKTHROUGH.txt) |
 | Google Drive submission folder | **Pending.** Not uploaded by the build process |
 | Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) | Available |
 | AI workflow: [AI_WORKFLOW.md](AI_WORKFLOW.md) | Available |
@@ -124,7 +124,7 @@ Status key: **Verified** means exercised by an automated test or a recorded manu
 | Live deployment | Netlify + Supabase at https://folio.cognetheus.dev | Verified | e2e suite passed against the canonical URL |
 | Architecture documentation | [ARCHITECTURE.md](ARCHITECTURE.md) | Verified | file present, diagrams match code |
 | AI workflow documentation | [AI_WORKFLOW.md](AI_WORKFLOW.md) | Verified | file present |
-| Walkthrough video | Script in [docs/WALKTHROUGH_SCRIPT.md](docs/WALKTHROUGH_SCRIPT.md) | In progress | recording is a human action |
+| Walkthrough video | `npm run demo:record` ([scripts/record-demo.mjs](scripts/record-demo.mjs)), narration in [docs/DEMO_NARRATION.md](docs/DEMO_NARRATION.md) | Implemented; upload pending | 4:02 MP4 recorded from production; frames and audio sync checked |
 | Docker Compose local setup | Self-contained Postgres + GoTrue + PostgREST + gateway + init + app | Verified | fresh-volume `up --build`, e2e 4/4 against Docker, persistence check |
 
 ## Reviewer quick start
@@ -350,7 +350,7 @@ folio/
 ├── docker/                   # gateway (nginx), db init SQL, init runner
 ├── tests/                    # unit/, integration/, e2e/
 ├── screenshots/              # README screenshots (real app)
-├── docs/                     # DOCKER.md, DEVELOPMENT_LOG.md, WALKTHROUGH_SCRIPT.md, CONTRACTS.md
+├── docs/                     # DOCKER.md, DEVELOPMENT_LOG.md, WALKTHROUGH_SCRIPT.md, DEMO_NARRATION.md, CONTRACTS.md
 ├── Dockerfile, compose.yaml, netlify.toml
 └── README.md, ARCHITECTURE.md, AI_WORKFLOW.md, SUBMISSION.md, WALKTHROUGH.txt
 ```
@@ -476,14 +476,14 @@ Full log with evidence: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 | Re-running provisioning matches seed documents by title | Known minor issue | If Alice renames a seed document, a re-run seeds it again |
 | Nested content is validated in the app layer; the database checks only the top-level shape and size | Known | Content written directly through the API is refused by the editor rather than rendered |
 | Choosing a file in the first moment after the page loads, before scripts finish loading, can be ignored | Minor | Seen only in automated tests that act immediately; reselect the file |
-| Walkthrough video not yet recorded | In progress | Human action |
+| Walkthrough video is not yet uploaded to a public host | Pending | Upload is a human action; the MP4 is in the submission package |
 | Docker not run on an amd64 host | Unverified | Images are multi-arch; only arm64 was tested |
 
 ## What I would build next
 
 With another 2–4 hours, in priority order:
 
-1. Record the walkthrough and add a GitHub Actions workflow running lint, typecheck, unit tests and the Docker e2e journey on every push.
+1. Add a GitHub Actions workflow running lint, typecheck, unit tests and the Docker e2e journey on every push.
 2. Merge-aware conflict handling: show both versions and let the user choose, instead of reload-only.
 3. Viewer and editor roles, plus ownership transfer.
 4. Version history: snapshot on save, with restore.

@@ -1,11 +1,25 @@
 Folio walkthrough video
 =======================
 
-Status: NOT YET RECORDED (human action pending).
+Status: RECORDED (2026-12-07). Not yet uploaded to a public host.
 
-Recording script: docs/WALKTHROUGH_SCRIPT.md (3-5 minutes)
+File: folio-product-walkthrough.mp4 (4 min 02 s, 1920x1080, H.264 + AAC, about 7 MB)
+  - In the submission package: submission/media/folio-product-walkthrough.mp4
+  - Regenerate: npm run demo:record  (see scripts/record-demo.mjs)
 
-Video URL: <add the link here after recording>
+Video URL: <add the Google Drive / Loom / YouTube link here after uploading>
+
+How it was made:
+  - Screen: Playwright native page video of the live production app (https://folio.cognetheus.dev),
+    a single browser page at 1920x1080, signed in as the public demo accounts only.
+  - Narration: AI-generated, synthetic voice (Kokoro-82M open-weight text-to-speech, voice "am_michael").
+    It is not Hassan Ali's voice. Script: docs/DEMO_NARRATION.md.
+  - Merge: FFmpeg, with each chapter's narration placed at the moment its chapter starts.
+  - Documents created during the recording were deleted afterwards.
+
+Chapters: introduction; sign-in and workspace; create and format "Folio — Product Planning Demo";
+import "Team Meeting Notes"; share with Bob; Bob edits ("Reviewed by Bob — ready for the next
+iteration."); Charlie denied; architecture; AI workflow and tradeoffs; closing.
 
 Live app: https://folio.cognetheus.dev
 Fallback: https://folio-cognetheus.netlify.app

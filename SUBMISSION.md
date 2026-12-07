@@ -7,7 +7,7 @@
 | **Live app (verified)** | https://folio.cognetheus.dev |
 | Fallback (verified) | https://folio-cognetheus.netlify.app |
 | Repository | https://github.com/cognetheus/folio |
-| Walkthrough video | Not yet recorded; see [WALKTHROUGH.txt](WALKTHROUGH.txt) |
+| Walkthrough video | `media/folio-product-walkthrough.mp4` in the submission package (4:02, AI-generated narration). Hosted link pending; see [WALKTHROUGH.txt](WALKTHROUGH.txt) |
 
 | Demo account | Email | Password |
 | --- | --- | --- |
@@ -53,8 +53,10 @@ Migrations and the demo users are applied and provisioned automatically. See [do
 | `ARCHITECTURE.md` | Architecture note with system and ER diagrams |
 | `AI_WORKFLOW.md` | AI usage, agents, changed or rejected suggestions, verification |
 | `SUBMISSION.md` | This manifest |
-| `WALKTHROUGH.txt` | Walkthrough video link (pending) |
-| `docs/WALKTHROUGH_SCRIPT.md` | 3–5 minute recording script |
+| `WALKTHROUGH.txt` | Walkthrough video details; hosted link pending |
+| `media/folio-product-walkthrough.mp4` | Narrated product walkthrough (submission package only, not in Git) |
+| `docs/WALKTHROUGH_SCRIPT.md`, `docs/DEMO_NARRATION.md` | Recording script; narration used for the video |
+| `scripts/record-demo.mjs` | `npm run demo:record`: records, narrates and merges the walkthrough |
 | `docs/DOCKER.md`, `docs/DEVELOPMENT_LOG.md`, `docs/CONTRACTS.md` | Docker guide, timestamped development ledger, agent contracts |
 | `src/` | Next.js application (routes, feature modules, Supabase clients, proxy) |
 | `supabase/migrations/`, `supabase/config.toml` | Schema, RLS, RPCs, hardening; hosted auth settings |
@@ -96,12 +98,12 @@ Migrations and the demo users are applied and provisioned automatically. See [do
 
 ## Incomplete requirements
 
-- **Walkthrough video:** the script is ready, but recording requires the human.
+- **Walkthrough video hosting:** the video is recorded and included, but has not been uploaded to Drive, Loom or YouTube.
 - **Google Drive upload:** not performed, because no authorized upload was done. The local submission package is prepared instead (see the final report).
 
 ## Highest-value improvements with another 2–4 hours
 
-1. Record the walkthrough; add CI (lint, typecheck, unit tests, Docker e2e).
+1. Add CI (lint, typecheck, unit tests, Docker e2e).
 2. Merge-aware conflict resolution instead of reload-only.
 3. Viewer and editor roles, plus ownership transfer.
 4. Version history with restore.

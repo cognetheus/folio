@@ -49,3 +49,6 @@ next-env.d.ts
 /playwright/.cache
 .netlify
 /.playwright-mcp
+
+# walkthrough video build output (large binaries)
+/media

@@ -24,6 +24,7 @@ This is a factual record of how AI tools were used to build Folio, and of what w
 | Supabase CLI 3.5.0 | `link`, `db push`, `migration list`, `config diff` and `config push`, and `projects api-keys --reveal` to get the admin key for the provisioning run only. |
 | Netlify CLI 27.23.0 | Site creation, env vars, deploys, custom domain, TLS certificate. |
 | Docker / Compose | Building and verifying the self-contained local stack. |
+| Kokoro-82M (open-weight TTS), Playwright page video, FFmpeg | The walkthrough video. The narration is **AI-generated with a synthetic voice** (Kokoro voice `am_michael`), not a recording or clone of Hassan Ali's voice. The script is `scripts/record-demo.mjs`; the narration text is `docs/DEMO_NARRATION.md`. |
 | GitHub over SSH, `git` | Conventional, incremental commits pushed to `cognetheus/folio`. |
 | Next.js bundled docs (`node_modules/next/dist/docs`) | API verification for Next.js 16 (`proxy.ts`, async params, `serverActions.bodySizeLimit`). |
 
