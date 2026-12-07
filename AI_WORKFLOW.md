@@ -94,6 +94,28 @@ The independent reviewer found no authorization bypass. Direct table writes, cro
 | Provisioning matches seed documents by title | **Accepted and documented.** |
 | The workspace lists at most 200 documents | **Accepted and documented.** |
 
+## Second pass: hardening and stretch work (05:18–06:48 CST)
+
+The second 90-minute pass started from a verified release: commit `89f7750`, tagged `release-v1`, with rollback deploy `6b168cef`. The lead wrote the role contract first (types, queries, server actions, `docs/CONTRACTS.md` v2), then ran agents in parallel on disjoint files. Requirements added during the pass (navigation performance, in-app dialogs, editor formatting, DOCX import) went to new agents instead of interrupting running ones.
+
+| Agent | Scope | Skill invoked (confirmed in its transcript) | Outcome |
+| --- | --- | --- | --- |
+| A: data integrity | Roles migration, SQL nested-content validation, `seed_key`, provisioning, role integration tests | `supabase:supabase-postgres-best-practices` | Migration tested on Docker in a rolled-back transaction, then pushed to hosted. 0 of 14 local and 0 of 3 hosted documents failed the new validator. Roles suite: 30 tests. |
+| B: editor and files | Markdown import, `.md`/`.txt` export, hydration-safe import control, unsaved-work recovery | `superpowers:test-driven-development` | Red-green on the parser, which hung on a 512 KB adversarial input before the fix. Files e2e passed. |
+| C: product UI | Role-aware share dialog, read-only viewer page, role badges, mobile fixes | `frontend-design:frontend-design` | Checked in a browser at 1440 px and 390 px as owner, editor and viewer. |
+| E: formatting | Font, size, colour, highlight, alignment, strikethrough, safe links with an in-app popover | `frontend-design`, `superpowers:test-driven-development` | Off-list pasted values are stripped, not rejected, at the lead's request; 52 validation unit tests. |
+| F: interaction | Confirm dialog, toasts, pending links, duplicate-click guard; replaced every `window.confirm` | `frontend-design:frontend-design` | No native dialogs remain (the `beforeunload` guard is intentionally kept). |
+| G: Word import | DOCX import (mammoth → allowlisted HTML mapping → editor JSON), Markdown links and strikethrough | `superpowers:test-driven-development` | See README → File handling. |
+| D1, D2 and verifiers | Independent review of `release-v1..HEAD`, role/dialog/duplicate-click e2e against production, a skeptical re-check of each finding | `superpowers:verification-before-completion` (QA) | See below. |
+
+**Decisions made with evidence rather than by assumption:**
+- **Navigation latency.** Before changing anything, the lead measured production: 1.8–2.3 s per navigation, 7.8 s sign-in. The cause was found, not guessed: Netlify functions run in us-east-2, Supabase in ap-southeast-2, and each page made 3–4 sequential trans-Pacific calls. The JWKS endpoint showed ES256 signing keys, so `getClaims()` could verify sessions locally. The measured result is in README → Performance.
+- **Agent A drafted the formatting allowlist migration** while E was still building the editor. The lead checked it value-by-value against E's constants and pushed it.
+- **Pasted formatting.** E's first design rejected off-list fonts and colours on save. The lead changed it to strip them, because text pasted from other sites would otherwise make a document impossible to save.
+- **User enumeration.** A recommended against a uniform "shared" response, because the dialog would then report shares that never happened. Accepted and documented.
+- **Images were deferred.** They need Storage buckets and role-aware policies in both the hosted and Docker stacks, which the remaining time couldn't verify safely.
+- **Two e2e failures were test bugs, not app bugs.** The lead reproduced both in the browser before changing the tests: a prompt-based link test superseded by the popover, and macOS `Home`/`End` keys that don't move the cursor in Chromium.
+
 ## Human decisions
 
 Made by Hassan Ali during the session:
