@@ -10,9 +10,12 @@
  *
  * Behaviour:
  *   - Creates alice/bob/charlie as confirmed users if missing (Auth Admin API).
- *   - Existing users are verified by signing in; a password is only reset if sign-in fails.
- *   - Seeds one sample document per demo owner, once. Reviewer-created documents are never touched.
- *   - Shares Alice's sample document with Bob. Charlie gets no access.
+ *   - Existing users are verified by signing in. Passwords are never reset (demo credentials are
+ *     locked by the private.guard_demo_credentials trigger).
+ *   - Seeds one sample document per demo owner, once, identified by documents.seed_key. A seed that
+ *     a reviewer renamed or edited is found by its key and left alone. Other documents are never touched.
+ *   - Shares Alice's sample document with Bob as an editor, only when the seed is first created,
+ *     so a reviewer's revocation or role change is respected. Charlie gets no access.
  */
 import { createClient } from "@supabase/supabase-js";
 
@@ -36,6 +39,7 @@ const DEMO_USERS = [
 
 const SEED_DOCS = {
   alice: {
+    seedKey: "alice-q3-launch-plan",
     title: "Q3 Launch Plan (shared with Bob)",
     content: {
       type: "doc",
@@ -75,6 +79,7 @@ const SEED_DOCS = {
     shareWith: ["bob"],
   },
   bob: {
+    seedKey: "bob-research-notes",
     title: "Bob's research notes",
     content: {
       type: "doc",
@@ -145,38 +150,44 @@ async function ensureUser(u) {
   return user.id;
 }
 
-async function ensureSeedDocument(ownerId, seed, ids) {
-  const { data: existing, error } = await admin
-    .from("documents")
-    .select("id")
-    .eq("owner_id", ownerId)
-    .eq("title", seed.title)
-    .limit(1);
+async function findSeedDocument(seedKey) {
+  const { data, error } = await admin.from("documents").select("id, title").eq("seed_key", seedKey).limit(1);
   if (error) throw new Error(`seed lookup failed: ${error.message}`);
-  let docId = existing?.[0]?.id;
-  if (!docId) {
-    const { data, error: insertError } = await admin
-      .from("documents")
-      .insert({ owner_id: ownerId, title: seed.title, content: seed.content })
-      .select("id")
-      .single();
-    if (insertError) throw new Error(`seed insert failed: ${insertError.message}`);
-    docId = data.id;
-    console.log(`seeded    "${seed.title}"`);
+  return data?.[0] ?? null;
+}
 
-    // Shares are only created alongside a freshly seeded document, so a revocation made by a reviewer is respected.
-    for (const key of seed.shareWith) {
-      const { error: shareError } = await admin
-        .from("document_shares")
-        .upsert(
-          { document_id: docId, recipient_id: ids[key], granted_by: ownerId },
-          { onConflict: "document_id,recipient_id", ignoreDuplicates: true },
-        );
-      if (shareError) throw new Error(`seed share failed: ${shareError.message}`);
-      console.log(`shared    "${seed.title}" -> ${key}`);
+async function ensureSeedDocument(ownerId, seed, ids) {
+  const existing = await findSeedDocument(seed.seedKey);
+  if (existing) {
+    console.log(`exists    "${seed.title}"${existing.title !== seed.title ? ` (renamed to "${existing.title}")` : ""}`);
+    return;
+  }
+  const { data, error: insertError } = await admin
+    .from("documents")
+    .insert({ owner_id: ownerId, title: seed.title, content: seed.content, seed_key: seed.seedKey })
+    .select("id")
+    .single();
+  if (insertError) {
+    // A concurrent provisioning run created the same seed first (unique seed_key).
+    if (insertError.code === "23505" && (await findSeedDocument(seed.seedKey))) {
+      console.log(`exists    "${seed.title}"`);
+      return;
     }
-  } else {
-    console.log(`exists    "${seed.title}"`);
+    throw new Error(`seed insert failed: ${insertError.message}`);
+  }
+  const docId = data.id;
+  console.log(`seeded    "${seed.title}"`);
+
+  // Shares are only created alongside a freshly seeded document, so a revocation made by a reviewer is respected.
+  for (const key of seed.shareWith) {
+    const { error: shareError } = await admin
+      .from("document_shares")
+      .upsert(
+        { document_id: docId, recipient_id: ids[key], granted_by: ownerId, role: "editor" },
+        { onConflict: "document_id,recipient_id", ignoreDuplicates: true },
+      );
+    if (shareError) throw new Error(`seed share failed: ${shareError.message}`);
+    console.log(`shared    "${seed.title}" -> ${key} (editor)`);
   }
 }
 

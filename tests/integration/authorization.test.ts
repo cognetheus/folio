@@ -505,6 +505,7 @@ describe.skipIf(!configured)("document authorization (hosted Supabase, publishab
       anon.rpc("share_document", { p_document_id: docId, p_recipient_email: USERS.bob.email }),
       anon.rpc("revoke_document_share", { p_document_id: docId, p_recipient_id: bobId }),
       anon.rpc("delete_document", { p_document_id: docId }),
+      anon.rpc("set_share_role", { p_document_id: docId, p_recipient_id: bobId, p_role: "viewer" }),
     ]);
     for (const { data, error } of calls) {
       expect(error?.code).toBe("42501"); // execute revoked from anon
@@ -513,7 +514,7 @@ describe.skipIf(!configured)("document authorization (hosted Supabase, publishab
   });
 
   it("private helper functions are not exposed through the Data API", async () => {
-    for (const fn of ["is_document_owner", "has_document_access", "is_connected_profile"]) {
+    for (const fn of ["is_document_owner", "has_document_access", "is_connected_profile", "document_role"]) {
       const { error } = await alice.rpc(fn, { p_document_id: docId });
       expect(error).not.toBeNull();
     }
