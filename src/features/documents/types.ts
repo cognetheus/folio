@@ -10,6 +10,12 @@ export type JSONContent = {
 
 export type DocumentFilter = "all" | "owned" | "shared";
 
+/** The caller's access to a document. Enforced in the database; the UI only mirrors it. */
+export type DocumentRole = "owner" | "editor" | "viewer";
+
+/** Role granted to a collaborator. Owners are never stored as shares. */
+export type ShareRole = "editor" | "viewer";
+
 export interface DocumentSummary {
   id: string;
   title: string;
@@ -18,6 +24,8 @@ export interface DocumentSummary {
   ownerEmail: string;
   /** True when the current user owns the document. */
   isOwner: boolean;
+  /** The current user's role: owner, editor (can edit content) or viewer (read only). */
+  role: DocumentRole;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +40,7 @@ export interface Collaborator {
   id: string;
   displayName: string;
   email: string;
+  role: ShareRole;
   grantedAt: string;
 }
 
@@ -49,6 +58,7 @@ export type ErrorCode =
   | "invalid_content"
   | "content_too_large"
   | "invalid_recipient"
+  | "invalid_role"
   | "version_conflict"
   | "invalid_file"
   | "unknown";

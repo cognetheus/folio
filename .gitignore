@@ -52,3 +52,4 @@ next-env.d.ts
 
 # walkthrough video build output (large binaries)
 /media
+/submission-baseline-v1

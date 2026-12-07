@@ -8,17 +8,19 @@ const KNOWN: ErrorCode[] = [
   "invalid_content",
   "content_too_large",
   "invalid_recipient",
+  "invalid_role",
   "version_conflict",
 ];
 
 const FRIENDLY: Record<ErrorCode, string> = {
   not_authenticated: "Your session has expired. Sign in again.",
   not_found: "This document does not exist or you do not have access to it.",
-  forbidden: "Only the document owner can do that.",
+  forbidden: "You don't have permission to do that.",
   invalid_title: "Title must be between 1 and 200 characters.",
   invalid_content: "The document content is not valid.",
   content_too_large: "The document is larger than the 2 MB limit.",
   invalid_recipient: "No Folio user has that email address.",
+  invalid_role: "Choose either Viewer or Editor.",
   version_conflict: "This document was changed elsewhere. Reload to get the latest version.",
   invalid_file: "The file could not be imported.",
   unknown: "Something went wrong. Please try again.",

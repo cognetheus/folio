@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import type {
   CurrentUser,
+  DocumentRole,
   DocumentFilter,
   DocumentRecord,
   DocumentSummary,
@@ -18,10 +19,22 @@ type DocumentRow = {
   created_at: string;
   updated_at: string;
   owner: OwnerRow;
+  /** RLS returns only the caller's own share row to a collaborator (owners get all rows). */
+  shares?: { recipient_id: string; role: string }[] | null;
 };
+
+const SUMMARY_COLUMNS =
+  "id, title, owner_id, created_at, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name, email), shares:document_shares(recipient_id, role)";
+
+function roleFor(row: DocumentRow, userId: string): DocumentRole {
+  if (row.owner_id === userId) return "owner";
+  const share = row.shares?.find((s) => s.recipient_id === userId);
+  return share?.role === "editor" ? "editor" : "viewer";
+}
 
 function toSummary(row: DocumentRow, userId: string): DocumentSummary {
   return {
+    role: roleFor(row, userId),
     id: row.id,
     title: row.title,
     ownerId: row.owner_id,
@@ -57,7 +70,7 @@ export async function listDocuments(filter: DocumentFilter = "all"): Promise<Doc
   const supabase = await createClient();
   let query = supabase
     .from("documents")
-    .select("id, title, owner_id, created_at, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name, email)")
+    .select(SUMMARY_COLUMNS)
     .order("updated_at", { ascending: false })
     .limit(200);
   if (filter === "owned") query = query.eq("owner_id", viewer.id);
@@ -74,7 +87,7 @@ export async function getDocument(id: string): Promise<DocumentRecord | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("documents")
-    .select("id, title, owner_id, content, version, created_at, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name, email)")
+    .select(`${SUMMARY_COLUMNS}, content, version`)
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
