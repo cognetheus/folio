@@ -32,6 +32,8 @@ export interface DocumentSummary {
 
 export interface DocumentRecord extends DocumentSummary {
   content: JSONContent;
+  /** Page size, orientation, margins, border and background (defaults when never set). */
+  pageSettings: import("./page-settings").PageSettings;
   /** Optimistic-concurrency version. Pass back as expectedVersion when saving. */
   version: number;
 }

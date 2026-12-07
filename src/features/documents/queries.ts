@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { normalizePageSettings } from "./page-settings";
 import type {
   CurrentUser,
   DocumentRole,
@@ -88,6 +89,12 @@ export async function getDocument(id: string): Promise<DocumentRecord | null> {
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
-  const row = data as unknown as DocumentRow & { content: JSONContent; version: number };
-  return { ...toSummary(row, viewer.id), content: row.content, version: row.version };
+  const row = data as unknown as DocumentRow & { content: JSONContent; version: number; page_settings?: unknown };
+  return {
+    ...toSummary(row, viewer.id),
+    content: row.content,
+    version: row.version,
+    // page_settings is selected once its migration is live; until then defaults apply.
+    pageSettings: normalizePageSettings(row.page_settings),
+  };
 }
