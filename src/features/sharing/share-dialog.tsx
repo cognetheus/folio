@@ -14,6 +14,8 @@ import { Avatar } from "@/components/avatar";
 import { buttonClass } from "@/components/button-styles";
 import { FormMessage } from "@/components/form-message";
 import { Spinner } from "@/components/spinner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useToast } from "@/components/toast";
 
 type Message = { tone: "error" | "success"; text: string };
 
@@ -76,6 +78,9 @@ export function ShareDialog({
   const [newRole, setNewRole] = useState<ShareRole>("editor");
   const [roleChangingId, setRoleChangingId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<Collaborator | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const ownerKey = ownerEmail.toLowerCase();
   const sharedEmails = new Set((collaborators ?? []).map((c) => c.email.toLowerCase()));
@@ -120,15 +125,17 @@ export function ShareDialog({
       const result = await shareDocumentAction(documentId, recipient, newRole);
       if (!result.ok) {
         setMessage({ tone: "error", text: errorText(result) });
+        if (result.code !== "invalid_recipient" && result.code !== "invalid_role") {
+          toast("Could not share the document", { variant: "error" });
+        }
         return;
       }
       setCollaborators(result.data);
       setEmail("");
       const person = result.data.find((c) => c.email.toLowerCase() === recipient);
-      setMessage({
-        tone: "success",
-        text: `${person?.displayName ?? recipient} can now ${roleAbility(person?.role ?? newRole)} this document.`,
-      });
+      const granted = `${person?.displayName ?? recipient} can now ${roleAbility(person?.role ?? newRole)} this document.`;
+      setMessage({ tone: "success", text: granted });
+      toast(granted, { variant: "success" });
     });
   }
 
@@ -147,25 +154,35 @@ export function ShareDialog({
           list?.map((c) => (c.id === collaborator.id ? { ...c, role: collaborator.role } : c)) ?? list,
         );
         setMessage({ tone: "error", text: `Could not change ${collaborator.displayName}'s role. ${errorText(result)}` });
+        toast(`Could not change ${collaborator.displayName}'s role`, { variant: "error" });
         return;
       }
       setCollaborators(result.data);
-      setMessage({ tone: "success", text: `${collaborator.displayName} is now ${next === "editor" ? "an editor" : "a viewer"}.` });
+      const updated = `${collaborator.displayName} is now ${next === "editor" ? "an editor" : "a viewer"}.`;
+      setMessage({ tone: "success", text: updated });
+      toast(updated, { variant: "success" });
     });
   }
 
   function remove(collaborator: Collaborator) {
+    if (removingId) return;
     setMessage(null);
+    setRemoveError(null);
     setRemovingId(collaborator.id);
     startSharing(async () => {
       const result = await revokeShareAction(documentId, collaborator.id);
       setRemovingId(null);
       if (!result.ok) {
-        setMessage({ tone: "error", text: errorText(result) });
+        // Shown inside the confirmation, which stays open so the owner can retry or cancel.
+        setRemoveError(errorText(result));
+        toast(`Could not remove ${collaborator.displayName}'s access`, { variant: "error" });
         return;
       }
+      setPendingRemoval(null);
       setCollaborators(result.data);
-      setMessage({ tone: "success", text: `${collaborator.displayName} no longer has access.` });
+      const removed = `${collaborator.displayName} no longer has access.`;
+      setMessage({ tone: "success", text: removed });
+      toast(removed, { variant: "success" });
       // The removed row (and its focused button) is gone; keep focus inside the dialog.
       inputRef.current?.focus();
     });
@@ -342,7 +359,11 @@ export function ShareDialog({
                     </select>
                     <button
                       type="button"
-                      onClick={() => remove(c)}
+                      onClick={() => {
+                        setRemoveError(null);
+                        setPendingRemoval(c);
+                      }}
+                      aria-haspopup="dialog"
                       disabled={sharing}
                       aria-label={`Remove ${c.displayName}`}
                       className={buttonClass("danger", "sm")}
@@ -376,6 +397,18 @@ export function ShareDialog({
               Done
             </button>
           </div>
+          <ConfirmDialog
+            open={pendingRemoval !== null}
+            title={`Remove ${pendingRemoval?.displayName ?? "this person"}'s access?`}
+            description={`${pendingRemoval?.email ?? "They"} will no longer be able to open this document. You can share it with them again later.`}
+            confirmLabel={removingId ? "Removing" : "Remove access"}
+            destructive
+            pending={removingId !== null}
+            error={removeError}
+            onConfirm={() => pendingRemoval && remove(pendingRemoval)}
+            onCancel={() => setPendingRemoval(null)}
+            fallbackFocusRef={inputRef}
+          />
         </div>
       </dialog>
     </>

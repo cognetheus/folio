@@ -6,6 +6,7 @@ import type { CurrentUser, DocumentFilter } from "@/features/documents/types";
 import { ImportButton } from "@/features/imports/import-button";
 import { CognetheusAttribution } from "@/components/attribution";
 import { buttonClass } from "@/components/button-styles";
+import { PendingLink } from "@/components/pending-link";
 import { Wordmark } from "@/components/wordmark";
 import { NewDocumentButton } from "./new-document-button";
 import { WORKSPACE_VIEWS, viewHref } from "./views";
@@ -48,8 +49,9 @@ export function Sidebar({ viewer, view }: { viewer: CurrentUser; view: DocumentF
             const active = item.value === view;
             return (
               <li key={item.value} className="shrink-0">
-                <Link
+                <PendingLink
                   href={viewHref(item.value)}
+                  indicatorClassName="ml-auto max-sm:hidden"
                   aria-current={active ? "page" : undefined}
                   className={clsx(
                     "flex items-center gap-2.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm md:rounded-md md:border-b-0 md:py-2",
@@ -61,7 +63,7 @@ export function Sidebar({ viewer, view }: { viewer: CurrentUser; view: DocumentF
                   {/* Icons are dropped on phones so all three views fit without scrolling. */}
                   <Icon aria-hidden className="size-4 max-sm:hidden" />
                   {item.label}
-                </Link>
+                </PendingLink>
               </li>
             );
           })}

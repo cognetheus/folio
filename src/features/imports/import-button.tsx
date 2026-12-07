@@ -8,6 +8,7 @@ import { IMPORT_ACCEPT, parseImportFile } from "@/features/imports/parse-import"
 import { buttonClass } from "@/components/button-styles";
 import { FormMessage } from "@/components/form-message";
 import { Spinner } from "@/components/spinner";
+import { useToast } from "@/components/toast";
 import { useHydrated } from "@/features/editor/use-client-env";
 
 /**
@@ -26,6 +27,7 @@ export function ImportButton({ className }: { className?: string }) {
   const errorId = useId();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const importFile = useCallback(
     (file: File) => {
@@ -41,13 +43,14 @@ export function ImportButton({ className }: { className?: string }) {
         formData.set("file", file);
         const result = await importTextFileAction(formData);
         if (result.ok) {
+          toast(`Imported ${parsed.title}`, { variant: "success" });
           router.push(`/documents/${result.data.id}`);
         } else {
           setError(result.error);
         }
       });
     },
-    [router],
+    [router, toast],
   );
 
   // Never drop a selection made before hydration.
@@ -93,7 +96,7 @@ export function ImportButton({ className }: { className?: string }) {
         className={buttonClass("secondary", "md", "w-full")}
       >
         {!hydrated || pending ? <Spinner /> : <FileUp aria-hidden className="size-4" />}
-        {!hydrated ? "Loading…" : pending ? "Importing" : "Import file"}
+        {!hydrated ? "Loading…" : pending ? "Importing…" : "Import file"}
       </button>
       <p id={helpId} className="mt-1.5 text-xs text-ink-faint">
         Text (.txt) or Markdown (.md), up to 512 KB

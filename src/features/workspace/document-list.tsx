@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PendingLink } from "@/components/pending-link";
 import type { DocumentSummary } from "@/features/documents/types";
 import { Avatar } from "@/components/avatar";
 import { formatAbsolute, formatRelative } from "@/components/relative-time";
@@ -23,12 +23,13 @@ export function DocumentList({ documents }: { documents: DocumentSummary[] }) {
         {documents.map((doc) => (
           <li key={doc.id} className={`group relative py-3.5 ${ROW_GRID}`}>
             <div className="min-w-0 pr-10 md:pr-0">
-              <Link
+              <PendingLink
                 href={`/documents/${doc.id}`}
-                className="block truncate rounded-sm font-serif text-[1.0625rem] font-medium text-ink hover:text-accent hover:underline hover:decoration-accent/40 hover:underline-offset-4"
+                pendingLabel="Opening document"
+                className="flex min-w-0 items-center gap-2 rounded-sm font-serif text-[1.0625rem] font-medium text-ink hover:text-accent hover:underline hover:decoration-accent/40 hover:underline-offset-4"
               >
-                {doc.title}
-              </Link>
+                <span className="truncate">{doc.title}</span>
+              </PendingLink>
             </div>
 
             <div className="mt-1 flex items-center gap-2 text-sm text-ink-muted md:mt-0">

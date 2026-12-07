@@ -9,6 +9,7 @@ import { reloadDiscardingLocalEdits } from "./use-autosave";
 import { AlertCircle, Check } from "lucide-react";
 import type { SaveStatus as SaveStatusValue } from "./autosave";
 import { useHydrated } from "./use-client-env";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 const timeFormat: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
@@ -128,6 +129,8 @@ interface ConflictBannerProps {
  */
 export function ConflictBanner({ kind, editor, title }: ConflictBannerProps) {
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [confirmingReload, setConfirmingReload] = useState(false);
+  const [reloading, setReloading] = useState(false);
 
   function localMarkdown(): string | null {
     if (!editor || editor.isDestroyed) return null;
@@ -151,38 +154,53 @@ export function ConflictBanner({ kind, editor, title }: ConflictBannerProps) {
   }
 
   function reload() {
-    const ok = window.confirm(
-      "Reload the latest saved version? Your unsaved edits on this page will be discarded. Copy or download them first if you need them.",
-    );
-    if (ok) reloadDiscardingLocalEdits();
+    setReloading(true);
+    reloadDiscardingLocalEdits();
   }
 
   const actionClass =
     "shrink-0 rounded-md border border-line-strong bg-surface px-3 py-1.5 font-medium text-ink hover:bg-sunk disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-danger-soft px-4 py-2.5 text-sm text-ink sm:px-6"
-    >
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">{BANNER_COPY[kind]}</span>{" "}
-        <span className="text-ink-muted">Autosave has stopped. Keep a copy of your version before reloading.</span>
-        <span className="sr-only" aria-live="polite">
-          {copied === "copied" ? "Copied your version to the clipboard." : copied === "failed" ? "Could not copy to the clipboard." : ""}
-        </span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void copy()} disabled={!editor} className={actionClass}>
-          {copied === "copied" ? "Copied" : "Copy my version"}
-        </button>
-        <button type="button" onClick={download} disabled={!editor} className={actionClass}>
-          Download my version
-        </button>
-        <button type="button" onClick={reload} className={actionClass}>
-          Reload latest
-        </button>
+    <>
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-danger-soft px-4 py-2.5 text-sm text-ink sm:px-6"
+      >
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">{BANNER_COPY[kind]}</span>{" "}
+          <span className="text-ink-muted">Autosave has stopped. Keep a copy of your version before reloading.</span>
+          <span className="sr-only" aria-live="polite">
+            {copied === "copied" ? "Copied your version to the clipboard." : copied === "failed" ? "Could not copy to the clipboard." : ""}
+          </span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void copy()} disabled={!editor} className={actionClass}>
+            {copied === "copied" ? "Copied" : "Copy my version"}
+          </button>
+          <button type="button" onClick={download} disabled={!editor} className={actionClass}>
+            Download my version
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmingReload(true)}
+            aria-haspopup="dialog"
+            className={actionClass}
+          >
+            Reload latest
+          </button>
+        </div>
       </div>
-    </div>
+      <ConfirmDialog
+        open={confirmingReload}
+        title="Discard your unsaved edits?"
+        description="The latest saved version of this document will load. Your unsaved edits on this page are lost unless you copy or download them first."
+        confirmLabel="Discard and reload"
+        destructive
+        pending={reloading}
+        onConfirm={reload}
+        onCancel={() => setConfirmingReload(false)}
+      />
+    </>
   );
 }
