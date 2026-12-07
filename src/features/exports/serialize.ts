@@ -3,7 +3,17 @@ import type { JSONContent } from "@/features/documents/types";
 /**
  * Pure serializers from Tiptap JSON to Markdown and plain text. No DOM needed.
  * Underline has no Markdown syntax; it is exported as plain text (no HTML is emitted).
+ * Not representable in Markdown (dropped, text kept): underline, fonts, font sizes, text colours, highlight,
+ * text alignment and page settings. Tables are not part of the editor schema.
  */
+
+export type ExportExtension = "md" | "txt" | "docx";
+
+export const EXPORT_MIME_TYPES: Record<ExportExtension, string> = {
+  txt: "text/plain",
+  md: "text/markdown",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
 
 type Format = "md" | "txt";
 
@@ -124,7 +134,7 @@ export function toPlainText(doc: JSONContent): string {
 }
 
 /** A safe download file name from a document title. Keeps Unicode; drops path and reserved characters. */
-export function exportFileName(title: string, extension: "md" | "txt"): string {
+export function exportFileName(title: string, extension: ExportExtension): string {
   const cleaned = title
     .replace(/[\\/:*?"<>|\u0000-\u001F\u007F]/g, " ")
     .replace(/\s+/g, " ")

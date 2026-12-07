@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportFileName, toMarkdown, toPlainText } from "@/features/exports/serialize";
+import { EXPORT_MIME_TYPES, exportFileName, toMarkdown, toPlainText } from "@/features/exports/serialize";
 import type { JSONContent } from "@/features/documents/types";
 
 const t = (text: string, marks?: (string | { type: string; attrs?: Record<string, unknown> })[]) => ({
@@ -65,5 +65,30 @@ describe("exportFileName", () => {
     expect(exportFileName("   ", "txt")).toBe("Untitled.txt");
     expect(exportFileName("..", "txt")).toBe("Untitled.txt");
     expect(exportFileName("日本語 🎉", "md")).toBe("日本語 🎉.md");
+  });
+});
+
+describe("export formats", () => {
+  it("names .docx files and maps each format to its MIME type", () => {
+    expect(exportFileName("Report", "docx")).toBe("Report.docx");
+    expect(EXPORT_MIME_TYPES).toEqual({
+      txt: "text/plain",
+      md: "text/markdown",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  });
+
+  it("drops fonts, colours, highlight and alignment in Markdown but keeps the text", () => {
+    const styled: JSONContent = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { textAlign: "center" },
+          content: [t("red", [{ type: "textStyle", attrs: { color: "#b91c1c", fontFamily: "Georgia" } }, { type: "highlight", attrs: { color: "#fef08a" } }])],
+        },
+      ],
+    };
+    expect(toMarkdown(styled)).toBe("red\n");
   });
 });

@@ -85,11 +85,11 @@ test.describe("file import and export", () => {
     await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}/);
     await expect(editorContent(page).locator("h1")).toHaveText("Export me");
 
-    const exportButton = page.getByRole("button", { name: "Export" });
+    const exportButton = page.getByRole("button", { name: "Export", exact: true });
     await exportButton.click();
     const [markdown] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Download as Markdown (.md)" }).click(),
+      page.getByRole("menuitem", { name: "Markdown (.md)" }).click(),
     ]);
     expect(markdown.suggestedFilename()).toBe(`${title}.md`);
     expect(readFileSync(await markdown.path(), "utf8")).toBe("# Export me\n\nA **strong** point.\n");
@@ -97,7 +97,7 @@ test.describe("file import and export", () => {
     await exportButton.click();
     const [text] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Download as plain text (.txt)" }).click(),
+      page.getByRole("menuitem", { name: "Plain text (.txt)" }).click(),
     ]);
     expect(text.suggestedFilename()).toBe(`${title}.txt`);
     expect(readFileSync(await text.path(), "utf8")).toBe("Export me\n\nA strong point.\n");
