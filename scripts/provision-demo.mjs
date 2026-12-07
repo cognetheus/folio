@@ -122,12 +122,20 @@ async function ensureUser(u) {
   } else if (await canSignIn(u.email, u.password)) {
     console.log(`verified  ${u.email}`);
   } else {
-    const { error } = await admin.auth.admin.updateUserById(user.id, {
-      password: u.password,
-      email_confirm: true,
-    });
-    if (error) throw new Error(`updateUser ${u.email} failed: ${error.message}`);
-    console.log(`repaired  ${u.email} (password reset to documented demo password)`);
+    // Demo credentials are locked by the guard_demo_credentials trigger, so never reset the password here.
+    // The most likely cause is an unconfirmed email; confirm it and verify again.
+    if (!user.email_confirmed_at) {
+      const { error } = await admin.auth.admin.updateUserById(user.id, { email_confirm: true });
+      if (error) throw new Error(`confirm ${u.email} failed: ${error.message}`);
+    }
+    if (!(await canSignIn(u.email, u.password))) {
+      throw new Error(
+        `${u.email} exists but cannot sign in with the documented password. Demo credentials are locked by ` +
+          `private.guard_demo_credentials; repair it deliberately in SQL with ` +
+          `set local folio.allow_demo_credential_change = 'on'.`,
+      );
+    }
+    console.log(`repaired  ${u.email} (email confirmed)`);
   }
   // Profile row is created by the auth trigger; make sure the display name is right.
   const { error: profileError } = await admin
