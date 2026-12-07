@@ -47,6 +47,8 @@ const USERS = {
 };
 const DOC_TITLE = "Folio — Product Planning Demo";
 const IMPORT_FILE = "Team Meeting Notes.md";
+const DOCX_FIXTURE = join(ROOT, "tests/fixtures/imports/sample.docx");
+const DOCX_FILE = "Quarterly Review.docx";
 const BOB_LINE = "Reviewed by Bob — ready for the next iteration.";
 
 mkdirSync(BUILD, { recursive: true });
@@ -410,6 +412,28 @@ async function record() {
       await type("Share with Bob");
       await page.keyboard.press("Enter");
       await type("Collect feedback");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+      // Text colour, then a safe link inserted through the in-app link dialog.
+      const colorButton = page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Text color" });
+      if (await colorButton.count()) {
+        await click(colorButton);
+        await click(page.getByRole("button", { name: "Indigo" }));
+        await click(editor());
+        await type("Launch review on Friday. ");
+      }
+      const linkButton = page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Link" });
+      if (await linkButton.count()) {
+        await click(linkButton);
+        const dialog = page.getByRole("dialog", { name: "Insert link" });
+        await dialog.waitFor();
+        await click(dialog.getByLabel("Text to display"));
+        await type("Release checklist");
+        await click(dialog.getByLabel("Link", { exact: true }));
+        await type("folio.cognetheus.dev");
+        await click(dialog.getByRole("button", { name: "Apply" }));
+        await expectVisible(editor().getByRole("link", { name: "Release checklist" }), "link inserted");
+      }
       await waitForSaved();
       await pause(1200);
       await page.reload();
@@ -436,6 +460,25 @@ async function record() {
       await expectVisible(editor().locator("h1, h2").first(), "imported Markdown headings");
       await moveTo(editor().locator("ul").first());
       await pause(1200);
+      if (existsSync(DOCX_FIXTURE)) {
+        const docxPath = join(BUILD, DOCX_FILE);
+        writeFileSync(docxPath, readFileSync(DOCX_FIXTURE));
+        await click(page.getByRole("link", { name: "Back to documents" }));
+        await page.waitForURL((url) => url.pathname === "/");
+        await waitForApp();
+        const importButton = visible(page.getByRole("button", { name: /^Import/ }));
+        await moveTo(importButton);
+        const docxChooser = page.waitForEvent("filechooser");
+        await importButton.click();
+        await (await docxChooser).setFiles(docxPath);
+        await page.waitForURL((url) => /\/documents\/[0-9a-f-]{36}/.test(url.pathname) && url.href !== notesUrl);
+        created.push(page.url().split("/").pop());
+        await editor().waitFor();
+        await waitForApp();
+        await expectVisible(editor().locator("h1, h2, h3").first(), "imported Word headings");
+        await moveTo(editor().locator("h1, h2, h3").first());
+        await pause(1000);
+      }
       const exportButton = visible(page.getByRole("button", { name: /export|download/i }));
       if (await exportButton.count()) {
         await click(exportButton);
@@ -445,6 +488,11 @@ async function record() {
     });
 
     await chapter("sharing", "Role-based sharing", async () => {
+      if (!page.url().startsWith(notesUrl)) {
+        await page.goto(notesUrl);
+        await editor().waitFor();
+        await waitForApp();
+      }
       await share("charlie@folio.example", "viewer");
       await page.goto(planUrl);
       await editor().waitFor();
