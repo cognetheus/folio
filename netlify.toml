@@ -1,0 +1,9 @@
+# Netlify builds Folio with its Next.js runtime (auto-detected).
+# Runtime env (set in the Netlify UI/CLI, never committed): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
