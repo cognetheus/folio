@@ -46,20 +46,17 @@ function toSummary(row: DocumentRow, userId: string): DocumentSummary {
   };
 }
 
-/** The signed-in user with their profile, or null. Cached per request. */
+/**
+ * The signed-in user, or null. Cached per request. Built from the verified session claims, so it costs
+ * no database query (display name comes from the account's metadata, falling back to the email).
+ */
 export const getViewer = cache(async (): Promise<CurrentUser | null> => {
   const user = await getCurrentUser();
   if (!user) return null;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("display_name, email")
-    .eq("id", user.id)
-    .maybeSingle();
   return {
     id: user.id,
-    email: data?.email ?? user.email ?? "",
-    displayName: data?.display_name ?? user.email ?? "You",
+    email: user.email,
+    displayName: user.displayName ?? (user.email.split("@")[0] || "You"),
   };
 });
 
