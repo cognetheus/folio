@@ -1,6 +1,6 @@
 # Folio architecture
 
-Folio is a small document editor with asynchronous sharing: create, rename, format, save and reopen documents, import `.txt` files, and give another user edit access. Real-time co-editing is deliberately out of scope.
+Folio is a small document editor with asynchronous sharing: create, rename, format, save and reopen documents, import `.txt` and Markdown files, export Markdown or text, and share with another user as an editor or a viewer. Real-time co-editing is deliberately out of scope.
 
 ## System overview
 
@@ -44,8 +44,9 @@ erDiagram
     uuid id PK
     uuid owner_id FK
     text title "1-200 chars"
-    jsonb content "Tiptap JSON, type=doc, <= 2 MB"
+    jsonb content "Tiptap JSON, validated, <= 2 MB"
     int version "optimistic concurrency"
+    text seed_key UK "stable id for demo seeds (nullable)"
     timestamptz created_at
     timestamptz updated_at
   }
@@ -53,30 +54,42 @@ erDiagram
     uuid document_id PK,FK
     uuid recipient_id PK,FK
     uuid granted_by FK
+    text role "editor | viewer"
     timestamptz created_at
   }
 ```
 
-Migrations: `supabase/migrations/20261207094500_folio_core.sql` (schema, RLS, RPCs) and `20261207100500_harden_demo_and_profiles.sql` (hardening after the security review).
+Migrations (applied in order, all non-destructive):
+
+| File | Purpose |
+| --- | --- |
+| `20261207094500_folio_core.sql` | Schema, RLS, RPCs |
+| `20261207100500_harden_demo_and_profiles.sql` | Demo credential guard, narrower profile policy |
+| `20261207104000_save_retry_and_profile_sync.sql` | Idempotent retried saves, profile email sync, robust new-user trigger |
+| `20261207112000_roles_validation_seeds.sql` | Viewer/editor roles, `set_share_role`, nested content validation in SQL, `seed_key` |
+| `20261207113000_formatting_allowlist.sql` | Allowlisted alignment, font, colour and highlight formatting; strict link attributes |
 
 ## Authentication
 
 - Supabase Auth with email and password. Public sign-up is disabled (hosted: `auth.enable_signup = false`; Docker: `GOTRUE_DISABLE_SIGNUP=true`).
-- Three demo accounts are created through the Auth Admin API by `scripts/provision-demo.mjs`, which is idempotent: it creates missing users, verifies existing ones by signing in, and resets a password only if sign-in fails.
+- Three demo accounts are created through the Auth Admin API by `scripts/provision-demo.mjs`, which is idempotent: it creates missing users and verifies existing ones by signing in. It never resets passwords (they are locked by a trigger). Seed documents are found by `seed_key`, so a reviewer renaming one doesn't cause it to be recreated.
 - Sign-in runs in a Server Action (`src/features/auth/actions.ts`). `@supabase/ssr` stores the session in an HttpOnly, SameSite=Lax cookie (Secure in production) with a fixed name, so it doesn't depend on the Supabase hostname.
 - `src/proxy.ts` (Next.js 16's replacement for middleware) refreshes the session and redirects signed-out requests to `/login`.
+- Sessions are checked with `getClaims()`, which verifies the JWT signature locally against the project's published ES256 signing keys (cached), instead of calling the Auth server on every request. The local Docker stack signs with a shared secret, so there `getClaims()` falls back to an Auth server check. Data access is unaffected: PostgREST verifies the same JWT and RLS decides. A signed-out token is no longer sent (the cookie is cleared); an access token itself stays valid until it expires (one hour).
 - Sign-out uses local scope, so one reviewer signing out doesn't end other reviewers' sessions on the same shared demo account.
 - A trigger on `auth.users` blocks password and email changes for the three demo accounts, so nobody can lock other reviewers out.
 
 ## Authorization
 
-| Action | Owner | Collaborator | Anyone else |
-| --- | --- | --- | --- |
-| Read document | yes | yes | no (`not_found`) |
-| Edit content | yes | yes | no |
-| Rename | yes | no (`forbidden`) | no |
-| Share or revoke | yes | no (`forbidden`) | no |
-| Delete | yes | no (`forbidden`) | no |
+| Action | Owner | Editor | Viewer | Anyone else |
+| --- | --- | --- | --- | --- |
+| Read document, export | yes | yes | yes | no (`not_found`) |
+| Edit content (`save_document`) | yes | yes | no (`forbidden`) | no (`not_found`) |
+| Rename | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
+| Share, change role (`set_share_role`), revoke | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
+| Delete | yes | no (`forbidden`) | no (`forbidden`) | no (`not_found`) |
+
+Roles are stored on `document_shares.role` (`editor` or `viewer`; shares that existed before roles became `editor`). `private.document_role()` resolves the caller's role inside the RPCs. A role change takes effect on the next request: an editor who was downgraded while the document was open gets `forbidden` on the next save, and the editor keeps their unsaved text recoverable. The UI hides editing controls for viewers, but that is presentation only; the database is the enforcement point.
 
 How it is enforced:
 
@@ -96,7 +109,9 @@ How it is enforced:
 - Content is stored as Tiptap/ProseMirror JSON in `documents.content` (`jsonb`), never as HTML.
 - The server normalizes every save against the editor schema (`src/features/documents/content-schema.ts`, `Node.fromJSON(...).check()`):
   - unknown node or mark types are rejected;
-  - unknown attributes are dropped.
+  - unknown attributes are dropped;
+  - formatting values outside the allowlists (fonts, sizes, colours, alignment) and unsafe link addresses are removed.
+- **The database validates again**, so a direct API call can't bypass the app: `private.assert_valid_content` walks the whole tree in SQL (used by `create_document` and `save_document`). It enforces node and mark allowlists, attribute keys and values per type, parent/child placement, non-empty text, a depth limit of 40, a 100,000-node cap and the 2 MB size limit. Links must be `http`, `https` or `mailto`, with fixed `target` and `rel`. The allowlists mirror `src/features/editor/formatting/constants.ts`; changing one needs a matching migration.
 - The editor route applies the same check when loading. A document written outside the app with unsupported content is not opened, so the editor can't silently replace it with an empty page.
 - The editor is client-only (`immediatelyRender: false`) and shows a skeleton until it mounts, which avoids hydration mismatches.
 
@@ -112,9 +127,12 @@ How it is enforced:
   - This is not merging. Sequential editing is the intended workflow.
 - **Rename** only changes the title and does not bump the content version, so renaming never causes a content conflict.
 
-## File import
+## File import and export
 
-- Supported: UTF-8 `.txt` up to 512 KB (`src/features/imports/text-import.ts`).
+- Supported imports: UTF-8 `.txt`, `.md` and `.markdown`, up to 512 KB (`src/features/imports/parse-import.ts`, `text-import.ts`, `markdown-import.ts`).
+- Markdown is converted by a small, purpose-built parser into editor JSON: headings (H4 and deeper become H3), bold, italic, inline code, bullet and numbered lists (one nesting level), blockquotes, fenced code and rules. Raw HTML and link syntax stay literal text; there is no HTML pipeline. The parser is linear-time on adversarial input (a 512 KB test case is covered).
+- Export (`src/features/exports/`) is client-side: the current document is serialized to Markdown or plain text and downloaded as a file. Formatting without Markdown syntax (underline, fonts, colours, highlights, alignment) is exported as plain text.
+- The import control is disabled until the page has hydrated, and a file chosen just before that is still picked up, so no selection is silently dropped.
 - Validated twice: on the client for instant feedback, and again on the server inside the Server Action. Checks:
   - extension;
   - size;
@@ -160,9 +178,8 @@ How it is enforced:
 
 ## Future improvements
 
-- Viewer/editor roles and transfer of ownership.
+- Transfer of ownership.
 - Content merging or real-time collaboration (Yjs) instead of conflict-and-reload.
 - Version history.
-- Markdown and DOCX import; export.
+- DOCX import and export.
 - Rate limiting on sharing, plus a uniform response for unknown recipients (removes email existence probing).
-- Database-level schema validation of nested content, in addition to the app-level check.

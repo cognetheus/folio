@@ -114,9 +114,9 @@ Status key: **Verified** means exercised by an automated test or a recorded manu
 | Bold, italic, underline | StarterKit marks | Verified | e2e checks `<strong>`, `<em>`, `<u>` after reload |
 | Headings | H1–H3 via "Text style" select | Verified | e2e checks `<h1>` after reload |
 | Bulleted and numbered lists | StarterKit lists | Verified | e2e checks `ul > li`, `ol > li` after reload |
-| File upload/import | UTF-8 `.txt` up to 512 KB → new document | Verified | e2e import + rejection tests; unit tests |
-| Document ownership | `documents.owner_id`; owner-only metadata, sharing and deletion | Verified | integration tests |
-| Sharing | Owner shares by email → `share_document` (idempotent); revoke | Verified | e2e (Alice → Bob); integration T08, T13, T14, T16 |
+| File upload/import | UTF-8 `.txt`, `.md` and `.markdown` up to 512 KB → new document; control disabled until the page is ready | Verified | e2e `files.spec.ts` (pre-hydration selection, Markdown, rejection) and journey import tests; unit tests |
+| Document ownership | `documents.owner_id`; owner-only rename, sharing, role changes and deletion | Verified | integration tests (`authorization.test.ts`, `roles.test.ts`) |
+| Sharing | Owner shares by email with a role → `share_document`; change role → `set_share_role`; revoke | Verified | e2e (Alice → Bob); integration T08, T13, T14, T16 and `roles.test.ts` |
 | Owned vs shared documents | Workspace views and "Shared by …" indicator | Verified | e2e (Bob finds it under "Shared with me"); screenshots |
 | Persistent storage | Supabase Postgres (hosted); named Docker volume (local) | Verified | reload checks; Docker down/up row counts unchanged |
 | Validation and error handling | Zod at Server Actions, SQL checks, editor-schema validation, UI error states | Verified | unit and integration validation tests; e2e import errors |
@@ -125,6 +125,9 @@ Status key: **Verified** means exercised by an automated test or a recorded manu
 | Architecture documentation | [ARCHITECTURE.md](ARCHITECTURE.md) | Verified | file present, diagrams match code |
 | AI workflow documentation | [AI_WORKFLOW.md](AI_WORKFLOW.md) | Verified | file present |
 | Walkthrough video | `npm run demo:record` ([scripts/record-demo.mjs](scripts/record-demo.mjs)), narration in [docs/DEMO_NARRATION.md](docs/DEMO_NARRATION.md) | Implemented; upload pending | 4:02 MP4 recorded from production; frames and audio sync checked |
+| **Stretch: viewer and editor roles** | `document_shares.role`; the database refuses saves from viewers, and a downgrade applies to an already open editor on its next save | Verified | `roles.test.ts` (30 tests, real sessions); browser check of the viewer UI |
+| Stretch: Markdown and text export | Client-side `.md` / `.txt` download from the editor | Verified | e2e byte-exact download checks; unit serializer tests |
+| Stretch: unsaved-work recovery | After a conflict or a downgrade: copy or download your version, or reload after an in-app confirmation | Verified | unit autosave tests |
 | Docker Compose local setup | Self-contained Postgres + GoTrue + PostgREST + gateway + init + app | Verified | fresh-volume `up --build`, e2e 4/4 against Docker, persistence check |
 
 ## Reviewer quick start
@@ -145,9 +148,9 @@ Click **Sign in as Alice** (or Bob or Charlie) on the login page. One click crea
 
 1. **Create and edit.** As Alice, click **New document**, type a title, and write a few lines. Apply bold, italic and underline (toolbar or Cmd/Ctrl+B/I/U), a heading (Text style → Heading 1), and a bulleted and a numbered list. The status moves from *Unsaved changes* to *Saving…* to *Saved*.
 2. **Reopen.** Reload the page. The content and formatting are restored from the database.
-3. **Import.** Go back to the workspace and click **Import .txt**. Choose any UTF-8 `.txt` file (up to 512 KB). It opens as a new document you own. Try a `.md` or an empty file to see validation.
-4. **Share.** Open your document and click **Share**. Pick **Bob Chen** (or type `bob@folio.example`) and click **Share**. Bob is listed under "People with access".
-5. **Collaborate.** Sign out and click **Sign in as Bob**. Under **Shared with me**, open the document ("Shared by Alice Morgan"), edit it, and watch it save. The title is read-only for Bob, and he can't share.
+3. **Import and export.** Go back to the workspace and click **Import file**. Choose a UTF-8 `.txt` or `.md` file (up to 512 KB); Markdown headings, emphasis and lists become formatting. It opens as a new document you own. Try an `.html` or an empty file to see validation. In any document, **Export** downloads Markdown or plain text.
+4. **Share with a role.** Open your document and click **Share**. Pick **Bob Chen** (or type `bob@folio.example`), choose **Editor** or **Viewer**, and click **Share**. You can change his role or remove him later from the same dialog.
+5. **Collaborate.** Sign out and click **Sign in as Bob**. Under **Shared with me**, open the document ("Shared by Alice Morgan"). As an editor he can edit and it saves; as a viewer he sees a read-only page with a **View only** badge and no formatting tools. Either way, the title is read-only for Bob and he can't share.
 6. **Unauthorized access.** As Alice, copy a document URL (`/documents/<id>`). Sign in as **Charlie** and open it. You get "Document unavailable": the database returned no row, which is not the same as hidden UI. Direct API attempts are covered by `tests/integration/authorization.test.ts`.
 
 ## Features
@@ -163,11 +166,14 @@ Click **Sign in as Alice** (or Bob or Charlie) on the login page. One click crea
 - An accessible toolbar (`aria-pressed`, labels, shortcut hints) and a page-like canvas set in Literata.
 
 **File handling**
-- Import a UTF-8 `.txt` file (up to 512 KB) as a new editable document. It's validated in the browser and again on the server.
+- Import a UTF-8 `.txt`, `.md` or `.markdown` file (up to 512 KB) as a new editable document. It's validated in the browser and again on the server. Markdown headings, bold, italic, inline code, lists, blockquotes, code blocks and rules become formatting; raw HTML and link syntax stay literal text.
+- Export any document you can open as Markdown (`.md`) or plain text (`.txt`). Underline, fonts, colours and highlights have no Markdown syntax and are exported as plain text.
+- The import control stays disabled ("Loading…") until the page is interactive, so a file chosen too early is never silently dropped.
 
 **Collaboration and sharing (asynchronous)**
-- The owner shares by email, with quick picks for the demo users, and can remove collaborators.
-- Collaborators can view and edit content. Only the owner can rename, share, revoke or delete.
+- The owner shares by email with a role: **Editor** (view and edit) or **Viewer** (view and export). Quick picks cover the demo users. The owner can change a collaborator's role or remove them.
+- Only the owner can rename, share, change roles, revoke or delete. Viewers get a read-only page with no save indicator. If an owner downgrades an editor who has the document open, that editor's next save is refused and their unsaved text stays recoverable.
+- Workspace rows show "Editor" or "Viewer" on documents shared with you.
 - Sharing is asynchronous: there is no live co-editing or presence. Concurrent edits are protected by optimistic concurrency (see below).
 
 **Authentication and authorization**
@@ -179,7 +185,7 @@ Click **Sign in as Alice** (or Bob or Charlie) on the login page. One click crea
 - Autosave about 800 ms after typing stops. Saves are serialized and retried, and "Saved" is shown only after the server confirms.
 
 **Reliability and usability**
-- **Optimistic concurrency:** a stale save is rejected (`version_conflict`). The editor keeps your text and offers Reload.
+- **Optimistic concurrency:** a stale save is rejected (`version_conflict`). The editor keeps your text, lets you copy or download it, and reloads the latest version only after you confirm.
 - A warning appears before you leave with unsaved changes, and in-app navigation flushes pending edits.
 - **Responsive layout:** the sidebar collapses to a top bar on mobile. Focus is always visible, and reduced-motion preferences are respected.
 - "Developed by Cognetheus" attribution on the login page and in the workspace.
