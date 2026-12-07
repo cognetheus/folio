@@ -1,0 +1,12 @@
+# Optional override for machines where Docker reports
+#   "all predefined address pools have been fully subnetted"
+# (too many existing Docker networks). Pins Folio's network to one subnet:
+#
+#   docker compose -f compose.yaml -f docker/compose.subnet.yaml up --build
+#
+# Change it with FOLIO_SUBNET=10.x.y.0/24 if that range is already in use.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${FOLIO_SUBNET:-10.250.42.0/24}

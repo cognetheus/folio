@@ -1,0 +1,27 @@
+# Never send local secrets or build output into the build context.
+.env*
+!.env.example
+.git
+.gitignore
+node_modules
+.next
+out
+build
+coverage
+submission
+test-results
+playwright-report
+playwright/.cache
+supabase/.temp
+.netlify
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+.DS_Store
+*.pem
+Dockerfile
+compose.yaml
+docs
+.playwright-mcp
+tests
