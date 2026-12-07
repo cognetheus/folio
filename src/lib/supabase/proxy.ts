@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_COOKIE_NAME, getSupabaseConfig } from "@/lib/env";
+import { AUTH_COOKIE_OPTIONS, getSupabaseConfig } from "@/lib/env";
 
 const PUBLIC_PATHS = ["/login", "/api/health"];
 
@@ -10,7 +10,7 @@ export async function updateSession(request: NextRequest) {
   const { url, publishableKey } = getSupabaseConfig();
 
   const supabase = createServerClient(url, publishableKey, {
-    cookieOptions: { name: AUTH_COOKIE_NAME },
+    cookieOptions: AUTH_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();

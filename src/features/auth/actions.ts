@@ -40,6 +40,7 @@ export async function signInDemoAction(_prev: SignInState, formData: FormData): 
 
 export async function signOutAction(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // Local scope: demo accounts are shared, so never end other reviewers' sessions.
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

@@ -29,3 +29,15 @@ export function getSupabaseConfig(): { url: string; publishableKey: string } {
 
 /** Stable cookie name so the session cookie does not depend on the Supabase hostname. */
 export const AUTH_COOKIE_NAME = "sb-folio-auth-token";
+
+/**
+ * The browser never talks to Supabase, so the session cookie can be HttpOnly.
+ * Secure is on in production unless FOLIO_INSECURE_COOKIES=true (plain-HTTP local Docker).
+ */
+export const AUTH_COOKIE_OPTIONS = {
+  name: AUTH_COOKIE_NAME,
+  httpOnly: true,
+  sameSite: "lax" as const,
+  path: "/",
+  secure: process.env.NODE_ENV === "production" && process.env.FOLIO_INSECURE_COOKIES !== "true",
+};

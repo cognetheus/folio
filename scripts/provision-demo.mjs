@@ -103,7 +103,7 @@ async function findUserByEmail(email) {
 async function canSignIn(email, password) {
   const client = createClient(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { error } = await client.auth.signInWithPassword({ email, password });
-  await client.auth.signOut().catch(() => {});
+  await client.auth.signOut({ scope: "local" }).catch(() => {});
   return !error;
 }
 

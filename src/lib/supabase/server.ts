@@ -1,7 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { AUTH_COOKIE_NAME, getSupabaseConfig } from "@/lib/env";
+import { AUTH_COOKIE_OPTIONS, getSupabaseConfig } from "@/lib/env";
 
 /**
  * Supabase client bound to the current user's session cookies.
@@ -12,7 +12,7 @@ export async function createClient() {
   const cookieStore = await cookies();
   const { url, publishableKey } = getSupabaseConfig();
   return createServerClient(url, publishableKey, {
-    cookieOptions: { name: AUTH_COOKIE_NAME },
+    cookieOptions: AUTH_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return cookieStore.getAll();
