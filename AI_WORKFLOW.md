@@ -1,0 +1,110 @@
+# AI workflow
+
+This is a factual record of how AI tools were used to build Folio, and of what was verified, changed or rejected along the way. Times are CST on 2026-12-07. The development window started at 03:38.
+
+## Tools and configuration
+
+| Tool | Used for |
+| --- | --- |
+| ChatGPT | Discovery, product scoping, architecture discussion, and preparing the execution prompt and its addenda (Docker, branding, custom domain, README requirements, time limit). |
+| Claude Code (VS Code extension) | All implementation, testing, deployment and documentation in this repository. |
+
+- **Model:** Claude Opus 5.5 (`claude-opus-5-5`).
+- **Mode:** the session ran with "ultracode" enabled, which favours multi-agent execution and verification. The exact reasoning-effort setting is not visible from inside the session.
+
+### Skills, plugins and tools actually invoked
+
+| Skill or tool | How it was used |
+| --- | --- |
+| `frontend-design` skill | Invoked by the lead (03:47) to set the design direction and tokens, and by the UI agent before building the login, workspace and share dialog. |
+| `superpowers:test-driven-development` skill | Invoked by the test agent. The tests characterize code that already existed, so they passed on first run. The agent reported that honestly instead of claiming red-green. |
+| Playwright MCP plugin | The lead's interactive browser checks: sign-in, editor, persistence, share dialog on Docker. |
+| `@playwright/test` | The automated browser journey against local dev, Docker and production. |
+| Supabase CLI 3.5.0 | `link`, `db push`, `migration list`, `config diff` and `config push`, and `projects api-keys --reveal` to get the admin key for the provisioning run only. |
+| Netlify CLI 27.23.0 | Site creation, env vars, deploys, custom domain, TLS certificate. |
+| Docker / Compose | Building and verifying the self-contained local stack. |
+| GitHub over SSH, `git` | Conventional, incremental commits pushed to `cognetheus/folio`. |
+| Next.js bundled docs (`node_modules/next/dist/docs`) | API verification for Next.js 16 (`proxy.ts`, async params, `serverActions.bodySizeLimit`). |
+
+**Not used:**
+- **Context7 and the Supabase MCP server:** both required an interactive sign-in that wasn't available in this session. The installed packages' type definitions and bundled docs were used instead.
+- **The `code-review` skill:** not run. The independent pre-release review was done by a dedicated reviewer agent (below).
+
+## Agents and responsibilities
+
+| Agent | Scope | Outcome |
+| --- | --- | --- |
+| Lead (main session) | Architecture and contracts (`docs/CONTRACTS.md`), SQL schema, RLS, RPCs, server actions and queries, provisioning script, Supabase and Netlify setup, integration, bug fixes, deployment, documentation | Owned final engineering judgement and all integration |
+| B: editor | Tiptap editor, toolbar, title, autosave engine, editor route | Delivered in about 5 minutes; typecheck and lint clean; autosave logic exercised with a scripted fake |
+| C: product UI | Login, workspace, sidebar, share dialog, import button, attribution, loading, error and not-found pages | Delivered in about 4 minutes; typecheck and lint clean |
+| Infra | Dockerfile, `compose.yaml`, gateway, init runner, `docs/DOCKER.md` | Verified a fresh-volume launch, RLS through the stack, and persistence |
+| Tests | Vitest unit and authorization integration suites, Playwright specs | 53 unit + 24 integration passing at delivery; no SQL bugs found |
+| Reviewer (read-only) | Independent adversarial security and data-integrity review | No authorization bypass; 9 lower-severity findings (below) |
+
+Agents worked in parallel on disjoint files, against shared contracts the lead had written first. The lead integrated their work, ran it in a real browser, and fixed defects the agents couldn't see.
+
+## Where AI materially accelerated the work
+
+- Parallel delivery of the editor, UI, Docker stack and tests while the lead set up Supabase, Netlify and the domain.
+- Exhaustive authorization tests with real sessions (T02–T16 plus negative cases), written in one pass.
+- An adversarial review that probed the live API with the public key and found issues the implementers hadn't considered.
+- A self-hosted Supabase stack assembled from the official compose reference, with every image checked as multi-arch.
+
+## Suggestions and defaults that were changed or rejected
+
+| Item | Source | What happened and why |
+| --- | --- | --- |
+| `cacheComponents: true` in `next.config.ts` | create-next-app default | Disabled. Every authenticated page reads cookies, and the classic dynamic model was simpler and lower-risk within the timebox. |
+| `NEXT_PUBLIC_SUPABASE_*` variables in the browser (suggested in the prompt) | Prompt | Changed. All Supabase calls are server-side, so the same image works in Docker and on Netlify without build-time keys, and sessions can be HttpOnly. `NEXT_PUBLIC_*` names are still accepted as fallbacks. |
+| `[auth.email] enable_signup = false` | Lead's first config draft | Rejected after `supabase config diff` and the CLI's deprecation notice showed the key was being renamed to `auth.email.enabled`. That suggested it toggles the whole email provider, which would have disabled password sign-in. Only `auth.enable_signup = false` was pushed; signup returns 400 and Alice still signs in (200). |
+| Secret key from `supabase projects api-keys` | CLI output | The first attempt failed with "Invalid API key" because the key was masked. Re-run with `--reveal`. The key was used only as an environment variable for one provisioning process and never written to the repository or Netlify. |
+| Demo passwords imported into the client share dialog | UI agent | The agent flagged it. The lead split the module: `demo-identities.ts` (no passwords, client-safe) and `demo-users.ts` (server). |
+| `Intl.DateTimeFormat` with `dateStyle` + `timeZoneName` | UI agent | Crashed the workspace at runtime; found by the lead in the browser. Fixed. |
+| Default (global) `signOut()` | Implementation and tests | The reviewer showed it ends every session on shared demo accounts. Changed to local scope in the app, the provisioning script and the test cleanup. A later e2e failure on production turned out to be exactly this: a concurrent run's cleanup signed out the browser session. |
+| Server-side content validation via `Node.fromJSON(...).toJSON()` | Lead's fix for a reviewer finding | Caused a regression: ProseMirror `attrs` are null-prototype objects that React can't serialize across the server/client boundary. Headings and lists then failed to save and reload. The Playwright journey caught it; the fix and a unit test assert plain-object output. |
+| Netlify site name `folio` | Requested | Taken globally (422). The human chose `folio-cognetheus`. |
+| Logo text and "Folio" wordmark set in Literata | UI agent | Replaced by the supplied brand-kit SVG logos and palette when the brand kit arrived. |
+
+## Security review findings and their disposition
+
+The independent reviewer found no authorization bypass. Direct table writes, cross-user RPCs and anonymous access were all refused. Other findings:
+
+| Finding | Disposition |
+| --- | --- |
+| Anyone signed in as a demo user could change its password and lock others out | **Fixed.** A trigger on `auth.users` blocks credential changes for demo accounts. Verified: `updateUser` is refused and the original password still works. |
+| Global sign-out ends other reviewers' sessions | **Fixed.** Local scope everywhere. |
+| Edits lost if you navigate away during an in-flight save | **Fixed.** The autosaver snapshots content on dispose. |
+| Only the top level of content was validated, so unknown nodes or `javascript:` links could be stored and the editor would silently blank the page | **Fixed in the app layer.** Schema validation on save; the editor refuses to open invalid content; links disabled. Database-level nested validation is documented as remaining. |
+| Collaborators of the same document could see each other's profiles | **Fixed.** The policy was narrowed to owner/collaborator pairs. |
+| App and database measured the 2 MB size limit differently | **Fixed.** The app limit is now 1.7 MB, leaving margin. |
+| Session cookie readable by JavaScript | **Fixed.** HttpOnly and SameSite=Lax; Secure in production. |
+| Sharing reveals whether an email belongs to a user | **Accepted and documented.** Low impact with public demo accounts. |
+| A lost save response can show a conflict against your own write | **Accepted and documented.** |
+
+## Human decisions
+
+Made by Hassan Ali during the session:
+- The repository moved from `cognetheus/ajia-docs` to `cognetheus/folio`. The Supabase project was renamed to `folio`.
+- The Netlify site is `folio-cognetheus`, with the canonical domain `folio.cognetheus.dev`. Hassan created the DNS CNAME at Hostinger.
+- The brand kit (logos, favicons, OG image, palette) was supplied and placed in `public/`.
+- Requirements added mid-session: Docker Compose, a hard 180-minute limit, a living README, Conventional Commits, and no co-author trailers.
+- Instruction to decide autonomously without asking questions.
+
+## Verification performed
+
+- Lint, typecheck, 61 unit tests, 24 authorization integration tests, and a production build all pass.
+- The Playwright reviewer journey and import tests passed 4/4 against local dev, the Docker stack (fresh volume) and production at https://folio.cognetheus.dev.
+- **Docker:**
+  - fresh-volume `up --build`;
+  - all services healthy, `init` exits 0;
+  - a `down`/`up` cycle preserved users, documents, shares and formatted content;
+  - `init` re-runs are idempotent.
+- **Hosted:**
+  - migrations match (`migration list`);
+  - provisioning is idempotent;
+  - signup is closed;
+  - the TLS certificate is valid and HTTP redirects to HTTPS.
+
+## Remaining limitations
+
+See README → Known limitations. **The human's final inspection of the application and of this document is pending at the time of writing.**

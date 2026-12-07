@@ -1,0 +1,12 @@
+Folio walkthrough video
+=======================
+
+Status: NOT YET RECORDED (human action pending).
+
+Recording script: docs/WALKTHROUGH_SCRIPT.md (3-5 minutes)
+
+Video URL: <add the link here after recording>
+
+Live app: https://folio.cognetheus.dev
+Fallback: https://folio-cognetheus.netlify.app
+Repository: https://github.com/cognetheus/folio
