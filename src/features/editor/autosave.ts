@@ -42,6 +42,8 @@ export class Autosaver {
 
   private version: number;
   private getContent: (() => JSONContent | null) | null = null;
+  /** Content captured at dispose time, used if the editor is destroyed before a pending save runs. */
+  private finalSnapshot: JSONContent | null = null;
   /** Serialized content of the last successful save (or the initial load). */
   private baseline: string | null = null;
   private dirty = false;
@@ -129,6 +131,9 @@ export class Autosaver {
   dispose = () => {
     this.clearTimer("debounce");
     this.clearTimer("retry");
+    // The editor is destroyed shortly after unmount; keep its last content so a
+    // save that is still in flight can be followed by one final save.
+    this.finalSnapshot = this.getContent?.() ?? this.finalSnapshot;
     if (this.dirty && !this.inFlight && !this.stopped) void this.run();
   };
 
@@ -150,7 +155,7 @@ export class Autosaver {
     this.clearTimer("debounce");
     this.clearTimer("retry");
 
-    const content = this.getContent?.();
+    const content = this.getContent?.() ?? this.finalSnapshot;
     if (!content) return;
     const serialized = JSON.stringify(content);
 
