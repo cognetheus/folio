@@ -179,3 +179,26 @@ describe("sanitizeFormatting", () => {
     expect(input).toEqual(copy);
   });
 });
+
+describe("review fixes: database parity", () => {
+  it("rejects C1 control characters in links, matching Postgres [[:cntrl:]]", () => {
+    expect(isSafeHref("https://a.com/\u0085x")).toBe(false);
+    expect(isSafeHref("https://a.com/\u009fx")).toBe(false);
+    expect(isSafeHref("https://a.com/ok")).toBe(true);
+  });
+
+  it("normalises pasted ordered-list and code-block attributes the database would reject", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        { type: "orderedList", attrs: { start: 2026000000, type: "disc" }, content: [] },
+        { type: "orderedList", attrs: { start: 3, type: "a" }, content: [] },
+        { type: "codeBlock", attrs: { language: "bad lang!" }, content: [] },
+      ],
+    };
+    const out = sanitizeFormatting(doc) as { content: { attrs: Record<string, unknown> }[] };
+    expect(out.content[0].attrs).toEqual({ start: 1, type: null });
+    expect(out.content[1].attrs).toEqual({ start: 3, type: "a" });
+    expect(out.content[2].attrs).toEqual({ language: null });
+  });
+});

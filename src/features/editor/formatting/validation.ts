@@ -12,13 +12,16 @@ import {
   FONT_FAMILY_VALUES,
 } from "./constants";
 
+const ORDERED_LIST_TYPES = ["1", "a", "A", "i", "I"];
+
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 
 /** True only for absolute http(s) URLs with a host, or mailto: with an address. */
 export function isSafeHref(href: unknown): href is string {
   if (typeof href !== "string" || href.length === 0 || href.length > MAX_HREF_LENGTH) return false;
-  // Whitespace and control characters can smuggle schemes past naive checks.
-  if (/[\s\u0000-\u001f\u007f]/.test(href)) return false;
+  // Whitespace and control characters (C0, DEL and C1, matching Postgres [[:cntrl:]]) can smuggle
+  // schemes past naive checks.
+  if (/[\s\u0000-\u001f\u007f-\u009f]/.test(href)) return false;
   const scheme = SCHEME.exec(href)?.[1]?.toLowerCase();
   if (!scheme || !(LINK_PROTOCOLS as readonly string[]).includes(scheme)) return false;
   let url: URL;
@@ -190,6 +193,19 @@ export function sanitizeFormatting(content: unknown): unknown {
   if (isObject(content.attrs) && "textAlign" in content.attrs) {
     const { textAlign } = content.attrs;
     out.attrs = { ...content.attrs, textAlign: typeof textAlign === "string" && TEXT_ALIGN_VALUES.includes(textAlign) ? textAlign : null };
+  }
+  if (content.type === "orderedList" && isObject(content.attrs)) {
+    // Pasted HTML can carry list attributes the database rejects; keep only values it accepts.
+    const { start, type } = content.attrs;
+    out.attrs = {
+      ...content.attrs,
+      start: typeof start === "number" && Number.isInteger(start) && Math.abs(start) <= 1_000_000_000 ? start : 1,
+      type: typeof type === "string" && ORDERED_LIST_TYPES.includes(type) ? type : null,
+    };
+  }
+  if (content.type === "codeBlock" && isObject(content.attrs) && "language" in content.attrs) {
+    const { language } = content.attrs;
+    out.attrs = { ...content.attrs, language: typeof language === "string" && /^[A-Za-z0-9_+#.-]{1,64}$/.test(language) ? language : null };
   }
   if (Array.isArray(content.marks)) {
     const marks = content.marks.map(sanitizeMark).filter((mark) => mark !== null);
