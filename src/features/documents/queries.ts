@@ -85,7 +85,7 @@ export async function getDocument(id: string): Promise<DocumentRecord | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("documents")
-    .select(`${SUMMARY_COLUMNS}, content, version`)
+    .select(`${SUMMARY_COLUMNS}, content, version, page_settings`)
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;

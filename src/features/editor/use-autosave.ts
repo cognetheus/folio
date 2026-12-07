@@ -1,5 +1,6 @@
 "use client";
 
+import type { PageSettings } from "@/features/documents/page-settings";
 import type { JSONContent } from "@/features/documents/types";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Editor } from "@tiptap/react";
@@ -13,6 +14,8 @@ interface UseAutosaveArgs {
   editor: Editor | null;
   /** False for read-only viewers: never saves, never guards unload, status stays "idle". Default true. */
   enabled?: boolean;
+  /** The document's loaded page settings; later changes go through the returned setPageSettings. */
+  pageSettings?: PageSettings;
 }
 
 let bypassUnloadGuard = false;
@@ -30,6 +33,8 @@ export interface AutosaveControls {
   status: SaveStatus;
   flush: () => void;
   retry: () => void;
+  /** Marks the document dirty with new page settings; saved with the content on the normal debounce. */
+  setPageSettings: (settings: PageSettings) => void;
 }
 
 /**
@@ -42,15 +47,16 @@ export function useAutosave({
   updatedAt,
   editor,
   enabled = true,
+  pageSettings,
 }: UseAutosaveArgs): AutosaveControls {
   // Recreated if `enabled` flips (e.g. the page re-renders with a different role).
   const [saver, setSaver] = useState(
-    () => new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled }),
+    () => new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled, pageSettings }),
   );
   const [saverEnabled, setSaverEnabled] = useState(enabled);
   if (saverEnabled !== enabled) {
     setSaverEnabled(enabled);
-    setSaver(new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled }));
+    setSaver(new Autosaver({ documentId, version, updatedAt, save: saveDocumentAction, enabled, pageSettings }));
   }
   const status = useSyncExternalStore(saver.subscribe, saver.getSnapshot, saver.getSnapshot);
 
@@ -111,5 +117,5 @@ export function useAutosave({
   // In-app navigation (e.g. the back link): flush pending edits on unmount.
   useEffect(() => () => saver.dispose(), [saver]);
 
-  return { status, flush: saver.flush, retry: saver.retry };
+  return { status, flush: saver.flush, retry: saver.retry, setPageSettings: saver.setPageSettings };
 }

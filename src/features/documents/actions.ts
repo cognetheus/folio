@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeContent } from "./content-schema";
 import { mapDbError } from "./errors";
+import { pageSettingsSchema, type PageSettings } from "./page-settings";
 import type { ActionResult, JSONContent } from "./types";
 import { contentSchema, documentIdSchema, titleSchema, versionSchema } from "./validation";
 
@@ -51,8 +52,15 @@ export async function saveDocumentAction(
   documentId: string,
   content: JSONContent,
   expectedVersion: number,
+  pageSettings?: PageSettings | null,
 ): Promise<ActionResult<{ version: number; updatedAt: string }>> {
   if (!documentIdSchema.safeParse(documentId).success) return invalid("not_found", "Invalid document id.");
+  let parsedSettings: PageSettings | null = null;
+  if (pageSettings != null) {
+    const result = pageSettingsSchema.safeParse(pageSettings);
+    if (!result.success) return invalid("invalid_content", result.error.issues[0].message);
+    parsedSettings = result.data as PageSettings;
+  }
   const parsedContent = contentSchema.safeParse(content);
   if (!parsedContent.success) return invalid("invalid_content", parsedContent.error.issues[0].message);
   if (!versionSchema.safeParse(expectedVersion).success) return invalid("invalid_content", "Invalid version.");
@@ -63,6 +71,8 @@ export async function saveDocumentAction(
     p_document_id: documentId,
     p_content: normalized.content,
     p_expected_version: expectedVersion,
+    // null keeps the stored page settings (also what the 3-argument callers relied on).
+    p_page_settings: parsedSettings,
   });
   if (error || !data) return { ok: false, ...mapDbError(error) };
   const doc = data as DbDocument;

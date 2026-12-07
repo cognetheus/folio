@@ -1,3 +1,4 @@
+import type { PageSettings } from "@/features/documents/page-settings";
 import type { ActionResult, ErrorCode, JSONContent } from "@/features/documents/types";
 
 export type SaveStatus =
@@ -15,6 +16,8 @@ type SaveFn = (
   documentId: string,
   content: JSONContent,
   expectedVersion: number,
+  /** Only passed when the page settings changed since the last save; omitted means "keep stored". */
+  pageSettings?: PageSettings,
 ) => Promise<ActionResult<{ version: number; updatedAt: string }>>;
 
 export interface AutosaverOptions {
@@ -27,6 +30,8 @@ export interface AutosaverOptions {
   maxAutoRetries?: number;
   /** When false the saver never saves and stays "idle". Defaults to true. */
   enabled?: boolean;
+  /** The document's loaded page settings (the baseline for page-setup changes). */
+  pageSettings?: PageSettings;
 }
 
 /**
@@ -55,6 +60,9 @@ export class Autosaver {
   private finalSnapshot: JSONContent | null = null;
   /** Serialized content of the last successful save (or the initial load). */
   private baseline: string | null = null;
+  /** Latest page settings and the serialized value last saved (or loaded). */
+  private pageSettings: PageSettings | null;
+  private pageSettingsBaseline: string | null;
   private dirty = false;
   private inFlight = false;
   private stopped = false;
@@ -74,6 +82,8 @@ export class Autosaver {
     this.maxAutoRetries = options.maxAutoRetries ?? 3;
     this.lastSavedAt = options.updatedAt ? new Date(options.updatedAt) : null;
     this.enabled = options.enabled ?? true;
+    this.pageSettings = options.pageSettings ?? null;
+    this.pageSettingsBaseline = options.pageSettings ? JSON.stringify(options.pageSettings) : null;
     this.stopped = !this.enabled;
     this.status = this.enabled ? { kind: "saved", savedAt: this.lastSavedAt } : { kind: "idle" };
   }
@@ -131,6 +141,16 @@ export class Autosaver {
     this.debounceTimer = setTimeout(() => void this.run(), this.debounceMs);
   };
 
+  /**
+   * Records new page settings and marks the document dirty, so they are saved together with the
+   * content on the normal debounce (one save, one version bump).
+   */
+  setPageSettings = (settings: PageSettings) => {
+    if (!this.enabled) return;
+    this.pageSettings = settings;
+    this.markDirty();
+  };
+
   /** Save immediately (Mod-S). */
   flush = () => {
     if (this.stopped || this.inFlight) return;
@@ -176,8 +196,11 @@ export class Autosaver {
     const content = this.getContent?.() ?? this.finalSnapshot;
     if (!content) return;
     const serialized = JSON.stringify(content);
+    const settings = this.pageSettings;
+    const settingsSerialized = settings ? JSON.stringify(settings) : null;
+    const settingsChanged = settings !== null && settingsSerialized !== this.pageSettingsBaseline;
 
-    if (serialized === this.baseline) {
+    if (serialized === this.baseline && !settingsChanged) {
       // Nothing actually changed (e.g. undo back to the saved state).
       this.dirty = false;
       if (this.status.kind !== "saved") {
@@ -192,7 +215,9 @@ export class Autosaver {
 
     let result: Awaited<ReturnType<SaveFn>>;
     try {
-      result = await this.save(this.documentId, content, this.version);
+      result = settingsChanged
+        ? await this.save(this.documentId, content, this.version, settings)
+        : await this.save(this.documentId, content, this.version);
     } catch {
       result = { ok: false, code: "unknown", error: "Could not reach the server." };
     }
@@ -201,6 +226,7 @@ export class Autosaver {
     if (result.ok) {
       this.version = result.data.version;
       this.baseline = serialized;
+      if (settingsChanged) this.pageSettingsBaseline = settingsSerialized;
       this.retryCount = 0;
       this.lastSavedAt = new Date(result.data.updatedAt);
       if (this.stopped) return;

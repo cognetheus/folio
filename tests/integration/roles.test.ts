@@ -436,3 +436,155 @@ describe.skipIf(!configured)("share roles and content validation (hosted Supabas
     expect(error).toBeNull();
   });
 });
+
+describe.skipIf(!configured)("page settings saved with the document (hosted Supabase, publishable key)", () => {
+  let alice: SupabaseClient;
+  let bob: SupabaseClient;
+  let docId: string;
+
+  const landscape = {
+    size: "A4",
+    orientation: "landscape",
+    margins: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
+    border: { style: "dashed", width: 2, color: "#4f46e5", inset: 8 },
+    backgroundColor: "#fffbeb",
+  };
+
+  async function read(client: SupabaseClient) {
+    const { data, error } = await client.from("documents").select("content, version, page_settings").eq("id", docId).single();
+    expect(error).toBeNull();
+    return data as { content: unknown; version: number; page_settings: unknown };
+  }
+
+  beforeAll(async () => {
+    [{ client: alice }, { client: bob }] = await Promise.all([signIn("alice"), signIn("bob")]);
+    const { data, error } = await alice.rpc("create_document", {
+      p_title: `[test] page settings ${Date.now()}`,
+      p_content: paragraphDoc("page"),
+    });
+    if (error) throw new Error(`create_document failed: ${error.message}`);
+    docId = (data as DocRow).id;
+  });
+
+  afterAll(async () => {
+    if (!alice || !docId) return;
+    const { error } = await alice.rpc("delete_document", { p_document_id: docId });
+    expect(error).toBeNull();
+    await Promise.all([alice, bob].map((c) => c.auth.signOut({ scope: "local" })));
+  });
+
+  it("a new document has null page settings (defaults)", async () => {
+    expect((await read(alice)).page_settings).toBeNull();
+  });
+
+  it("owner saves landscape page settings with content; both are stored in one version bump", async () => {
+    const before = await read(alice);
+    const { data, error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: paragraphDoc("landscape"),
+      p_expected_version: before.version,
+      p_page_settings: landscape,
+    });
+    expect(error).toBeNull();
+    expect((data as { version: number }).version).toBe(before.version + 1);
+    const after = await read(alice);
+    expect(after.page_settings).toEqual(landscape);
+    expect(after.content).toEqual(paragraphDoc("landscape"));
+  });
+
+  it("an identical retry (lost response) with the same page settings is accepted", async () => {
+    const current = await read(alice);
+    const { error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: current.content,
+      p_expected_version: current.version - 1,
+      p_page_settings: landscape,
+    });
+    expect(error).toBeNull();
+  });
+
+  it("a stale save with different page settings is a version_conflict", async () => {
+    const current = await read(alice);
+    const { error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: current.content,
+      p_expected_version: current.version - 1,
+      p_page_settings: { ...landscape, orientation: "portrait" },
+    });
+    expect(error?.message).toBe("version_conflict");
+  });
+
+  it("the 3-argument call (deployed app) keeps the stored page settings", async () => {
+    const before = await read(alice);
+    const { error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: paragraphDoc("legacy save"),
+      p_expected_version: before.version,
+    });
+    expect(error).toBeNull();
+    expect((await read(alice)).page_settings).toEqual(landscape);
+  });
+
+  it("editor reads landscape and can save page settings", async () => {
+    const share = await alice.rpc("share_document", {
+      p_document_id: docId,
+      p_recipient_email: USERS.bob.email,
+      p_role: "editor",
+    });
+    expect(share.error).toBeNull();
+    const seen = await read(bob);
+    expect((seen.page_settings as { orientation: string }).orientation).toBe("landscape");
+    const next = { ...landscape, size: "Letter", orientation: "portrait" };
+    const { error } = await bob.rpc("save_document", {
+      p_document_id: docId,
+      p_content: seen.content,
+      p_expected_version: seen.version,
+      p_page_settings: next,
+    });
+    expect(error).toBeNull();
+    expect((await read(alice)).page_settings).toEqual(next);
+  });
+
+  it("viewer cannot save page settings (forbidden) and nothing changes", async () => {
+    const role = await alice.rpc("share_document", {
+      p_document_id: docId,
+      p_recipient_email: USERS.bob.email,
+      p_role: "viewer",
+    });
+    expect(role.error).toBeNull();
+    const before = await read(alice);
+    const { error } = await bob.rpc("save_document", {
+      p_document_id: docId,
+      p_content: before.content,
+      p_expected_version: before.version,
+      p_page_settings: landscape,
+    });
+    expect(error?.message).toBe("forbidden");
+    const after = await read(alice);
+    expect(after.page_settings).toEqual(before.page_settings);
+    expect(after.version).toBe(before.version);
+  });
+
+  it.each([
+    ["margins too large", { ...landscape, margins: { top: 90, right: 10, bottom: 10, left: 10 } }],
+    ["margins leave no room", { ...landscape, size: "A5", orientation: "portrait", margins: { top: 10, right: 60, bottom: 10, left: 60 } }],
+    ["unknown key", { ...landscape, columns: 2 }],
+    ["missing key", { size: "A4", orientation: "portrait" }],
+    ["unlisted border colour", { ...landscape, border: { ...landscape.border, color: "#123456" } }],
+    ["unlisted background", { ...landscape, backgroundColor: "red" }],
+    ["unknown size", { ...landscape, size: "B5" }],
+    ["unknown orientation", { ...landscape, orientation: "sideways" }],
+    ["not an object", [1, 2]],
+  ])("invalid page settings (%s) are rejected with invalid_content", async (_label, settings) => {
+    const before = await read(alice);
+    const { error } = await alice.rpc("save_document", {
+      p_document_id: docId,
+      p_content: before.content,
+      p_expected_version: before.version,
+      p_page_settings: settings,
+    });
+    expect(error?.message).toBe("invalid_content");
+    expect(error?.code).toBe("22023");
+    expect((await read(alice)).version).toBe(before.version);
+  });
+});
